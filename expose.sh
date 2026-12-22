@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Serves the desktop over HTTPS on the VM's public IP, to allowed addresses only.
+# Serves the desktop over HTTPS on the VM's public IP, to allowed addresses only
+# unless told otherwise.
 #   ./expose.sh                allow the address this SSH session comes from
 #   ./expose.sh IP [IP...]     allow exactly these addresses or CIDR ranges
+#   ./expose.sh --public       allow every address; only the password protects it
 #   ./expose.sh --off          stop serving it
 set -euo pipefail
 
@@ -22,7 +24,15 @@ if [ "${1:-}" = --off ]; then
   exit 0
 fi
 
-if [ $# -gt 0 ]; then
+public=0
+if [ "${1:-}" = --public ]; then
+  [ $# -eq 1 ] || die "--public không đi kèm IP."
+  public=1 allowed=()
+  # Anyone can now guess at the login, and nothing limits how often.
+  pw="$(head -n 1 "$HOME/.config/selkies/password" 2>/dev/null || true)"
+  [ ${#pw} -ge 12 ] || die "Mở cho mọi IP cần mật khẩu desktop ít nhất 12 ký tự. Sửa ~/.config/selkies/password, chạy: systemctl --user restart skylite (đóng mọi ứng dụng đang mở), rồi chạy lại."
+  unset pw
+elif [ $# -gt 0 ]; then
   allowed=("$@")
 else
   client="${SSH_CLIENT:-}"
@@ -32,7 +42,7 @@ else
   case "$client" in *:*) die "Bạn đang SSH bằng IPv6 ($client), còn link desktop chỉ chạy trên IPv4. Mở https://api.ipify.org trong trình duyệt để xem IPv4 của bạn, rồi chạy: ./expose.sh <IPv4>" ;; esac
   allowed=("$client")
 fi
-python3 - "${allowed[@]}" <<'PY' || die "Danh sách IP không hợp lệ."
+[ "$public" = 1 ] || python3 - "${allowed[@]}" <<'PY' || die "Danh sách IP không hợp lệ."
 import ipaddress, sys
 for a in sys.argv[1:]:
     try:
@@ -89,6 +99,11 @@ if ! command -v caddy >/dev/null || sudo test -e "$PENDING"; then
 fi
 
 say "Cấu hình"
+filter=
+if [ "$public" = 0 ]; then
+  filter="	@denied not remote_ip ${allowed[*]}
+	respond @denied \"IP {http.request.remote.host} is not allowed.\" 403"
+fi
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 cat > "$tmp" <<CADDY
@@ -101,8 +116,7 @@ $MARKER
 
 $domain {
 	bind $local_ip
-	@denied not remote_ip ${allowed[*]}
-	respond @denied "IP {http.request.remote.host} is not allowed." 403
+$filter
 	reverse_proxy 127.0.0.1:$port
 }
 CADDY
@@ -130,4 +144,8 @@ if [ -z "$ready" ]; then
   die "Chưa lấy được chứng chỉ. Mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy lại. Log: sudo journalctl -u caddy -n 50"
 fi
 say "Xong: https://$domain"
-echo "Chỉ các IP này vào được: ${allowed[*]}"
+if [ "$public" = 1 ]; then
+  echo "Mọi IP đều mở được trang đăng nhập. Chặn lại: ./expose.sh <IP của bạn>"
+else
+  echo "Chỉ các IP này vào được: ${allowed[*]}"
+fi
