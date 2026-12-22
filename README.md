@@ -10,7 +10,7 @@ Một lệnh làm hết: tạo user, cài desktop, bật HTTPS và in ra link. S
 curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh --theme --apps
 ```
 
-Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Chỉ IP bạn đang SSH vào mở được link. Tùy chọn: `--theme` đổi giao diện, `--apps` cài Chrome, Claude Code và Docker, `--user NAME` đổi tên user, `--allow IP` chọn IP được vào, `--no-https` chỉ dùng qua SSH. Chạy lại bao nhiêu lần cũng được.
+Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Chỉ IP bạn đang SSH vào mở được link. Tùy chọn: `--theme` đổi giao diện, `--apps` cài Chrome, Claude Code và Docker, `--claude` tự mở Claude Code với Remote Control mỗi khi desktop khởi động, `--user NAME` đổi tên user, `--allow IP` chọn IP được vào, `--no-https` chỉ dùng qua SSH. Chạy lại bao nhiêu lần cũng được.
 
 Các mục dưới đây là từng bước riêng lẻ, dùng khi cần chỉnh một phần.
 
@@ -71,6 +71,20 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 - **Claude Code:** mở terminal mới trên desktop, gõ `claude` rồi đăng nhập. Cần gói Claude trả phí hoặc tài khoản Console.
 - **Docker:** khởi động lại VM một lần để dùng `docker` không cần `sudo`. User trong nhóm `docker` có quyền ngang root.
 - **Cổng của Docker** (`-p 3000:3000`) mặc định chỉ mở trên `127.0.0.1`, vì Docker bỏ qua tường lửa `ufw`. Muốn mở ra ngoài, ghi rõ `-p 0.0.0.0:3000:3000`.
+
+## Claude Code tự chạy với Remote Control
+
+Mỗi khi desktop khởi động (tức là ngay khi bật VM), một cửa sổ Terminal tự mở và chạy `claude remote-control` trong `~/work`. Nếu bị thoát, nó tự chạy lại. Từ đó bạn dùng Claude trên VM qua claude.ai/code hoặc tab **Code** trong ứng dụng Claude.
+
+```bash
+./claude-rc.sh                              # thư mục ~/work, tên là hostname của VM
+./claude-rc.sh --dir ~/code --name Workstation
+./claude-rc.sh --off                        # tắt
+```
+
+Cần cài Claude Code trước (`./apps.sh claude`) và có gói Pro, Max, Team hoặc Enterprise; API key không dùng được. Lần đầu, trong cửa sổ "Claude Remote Control" trên desktop: đăng nhập theo hướng dẫn, rồi trả lời `y` cho **Enable Remote Control?** và **Trust …?**. Qua SSH thì xem bằng `tmux attach -t claude`; thoát ra mà không dừng bằng Ctrl+B rồi D.
+
+Claude Code không có hướng dẫn chính thức để chạy Remote Control như một dịch vụ, nên đây là cách tự dựng: chạy trong tmux và lặp lại khi thoát.
 
 ## Vận hành
 
