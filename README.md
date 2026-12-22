@@ -33,6 +33,27 @@ Mở địa chỉ `https://...ts.net` được in ra, đăng nhập bằng tên 
 
 Đóng tab trình duyệt không đóng ứng dụng trên VM.
 
+## Portal bật VM (Vercel)
+
+`portal/` là trang Next.js có mật khẩu, dùng để xem trạng thái và bật VM trên CloudFly. Token API chỉ nằm trên máy chủ Vercel, không gửi xuống trình duyệt.
+
+1. Trên Vercel, chọn **Add New > Project** và import repo này.
+2. Đặt **Root Directory** là `portal`.
+3. Thêm các biến môi trường:
+
+| Biến | Giá trị |
+|---|---|
+| `CLOUDFLY_API_TOKEN` | Token API của CloudFly |
+| `CLOUDFLY_INSTANCE_ID` | ID của VM |
+| `PORTAL_PASSWORD` | Ít nhất 16 ký tự, tạo bằng `openssl rand -base64 24` |
+| `DESKTOP_URL` | Tùy chọn: địa chỉ `https://...ts.net` của desktop |
+
+4. Bấm **Deploy**. Đổi biến môi trường xong phải deploy lại mới có tác dụng.
+
+Đổi `PORTAL_PASSWORD` sẽ đăng xuất mọi thiết bị.
+
+Chạy trên máy: vào `portal/`, chép `.env.example` thành `.env.local`, điền giá trị, rồi `npm install && npm run dev`.
+
 ## Gỡ
 
 ```bash
