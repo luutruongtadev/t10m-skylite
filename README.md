@@ -2,6 +2,18 @@
 
 Dùng VM Ubuntu như máy làm việc ngay trong trình duyệt, dựa trên [Selkies](https://github.com/selkies-project/selkies).
 
+## Cài nhanh trên VM mới
+
+Một lệnh làm hết: tạo user, cài desktop, bật HTTPS và in ra link. SSH vào VM bằng `root` từ chính mạng bạn sẽ dùng, mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh --theme
+```
+
+Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Chỉ IP bạn đang SSH vào mở được link. Tùy chọn: `--user NAME` đổi tên user, `--allow IP` chọn IP được vào, `--no-https` chỉ dùng qua SSH. Chạy lại bao nhiêu lần cũng được.
+
+Các mục dưới đây là từng bước riêng lẻ, dùng khi cần chỉnh một phần.
+
 ## Cài đặt
 
 Cần Ubuntu có systemd và một user thường có quyền `sudo`. Trên VM:

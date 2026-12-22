@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Sets up Skylite on a fresh Ubuntu VM in one go, run as root:
+#   creates the user, installs the desktop, serves it over HTTPS, prints the link.
+#
+#   curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh
+#   sudo bash bootstrap.sh [--user NAME] [--allow IP]... [--theme] [--no-https]
+#
+# Safe to run again: what is already done is kept.
+set -euo pipefail
+
+REPO_URL="https://github.com/luutruongtadev/t10m-skylite.git"
+BRANCH="${SKYLITE_BRANCH:-main}"
+SUDOERS_TMP=/etc/sudoers.d/90-skylite-setup
+
+say() { printf '\n==> %s\n' "$*"; }
+die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
+
+user=dev theme=0 https=1 allowed=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user) [ $# -ge 2 ] || die "--user cần tên user."; user="$2"; shift 2 ;;
+    --allow) [ $# -ge 2 ] || die "--allow cần một IP."; allowed+=("$2"); shift 2 ;;
+    --theme) theme=1; shift ;;
+    --no-https) https=0; shift ;;
+    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    *) die "Không hiểu tùy chọn: $1" ;;
+  esac
+done
+
+[ "$(id -u)" -eq 0 ] || die "Chạy bằng root: sudo bash $0"
+[ -t 0 ] || die "Script cần hỏi mật khẩu. Tải file về rồi chạy, đừng dùng curl | bash."
+[[ "$user" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "Tên user không hợp lệ: $user"
+[ "$user" != root ] || die "Desktop không chạy bằng root. Chọn tên khác với --user."
+. /etc/os-release
+[ "${ID:-}" = ubuntu ] || [ "${ID_LIKE:-}" = debian ] || [ "${ID:-}" = debian ] || die "Chỉ hỗ trợ Ubuntu/Debian."
+[ -d /run/systemd/system ] || die "Máy này không chạy systemd."
+
+# Who to let in over HTTPS: the address this admin session comes from, unless told.
+if [ "$https" = 1 ] && [ ${#allowed[@]} -eq 0 ]; then
+  ip="${SSH_CLIENT%% *}"
+  [ -n "$ip" ] || ip="$(who -m --ips 2>/dev/null | sed -n 's/.*(\(.*\)).*/\1/p' | head -n 1)"
+  ip="${ip#::ffff:}"
+  if [ -n "$ip" ]; then
+    allowed=("$ip")
+  else
+    read -rp "IP mạng của bạn (chỉ IP này mở được desktop): " ip
+    [ -n "$ip" ] || die "Cần một IP. Hoặc chạy lại với --allow IP."
+    allowed=("$ip")
+  fi
+fi
+
+say "1/5 Gói cơ bản"
+apt-get update -qq
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git sudo curl ca-certificates >/dev/null
+
+say "2/5 User $user"
+if id "$user" >/dev/null 2>&1; then
+  echo "Đã có user $user, giữ nguyên mật khẩu."
+else
+  useradd -m -s /bin/bash "$user"
+  echo "Đặt mật khẩu cho $user (dùng để SSH và sudo):"
+  until passwd "$user"; do echo "Thử lại."; done
+fi
+usermod -aG sudo "$user"
+home="$(getent passwd "$user" | cut -d: -f6)"
+if [ -s /root/.ssh/authorized_keys ] && [ ! -s "$home/.ssh/authorized_keys" ]; then
+  install -d -m 700 -o "$user" -g "$user" "$home/.ssh"
+  install -m 600 -o "$user" -g "$user" /root/.ssh/authorized_keys "$home/.ssh/authorized_keys"
+  echo "Đã chép SSH key của root sang $user."
+fi
+
+# The steps below run as the user and call sudo themselves. Let them, until this script ends.
+trap 'rm -f "$SUDOERS_TMP"' EXIT
+printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$user" > "$SUDOERS_TMP"
+chmod 440 "$SUDOERS_TMP"
+visudo -cqf "$SUDOERS_TMP" || die "Không tạo được quyền sudo tạm."
+as_user() { sudo -u "$user" -H "$@"; }
+
+say "3/5 Tải mã nguồn"
+dir="$home/t10m-skylite"
+if [ -d "$dir/.git" ]; then
+  as_user git -C "$dir" fetch -q origin "$BRANCH"
+  as_user git -C "$dir" checkout -q "$BRANCH"
+  as_user git -C "$dir" pull -q --ff-only origin "$BRANCH"
+else
+  as_user git clone -q -b "$BRANCH" "$REPO_URL" "$dir"
+fi
+
+say "4/5 Cài desktop"
+if [ ! -s "$home/.config/selkies/password" ]; then
+  echo "Đặt mật khẩu đăng nhập desktop trên trình duyệt (nên khác mật khẩu user):"
+  while :; do
+    read -rsp "Mật khẩu desktop: " pw; echo
+    read -rsp "Nhập lại: " pw2; echo
+    if [ -z "$pw" ]; then echo "Không được để trống."
+    elif [ "$pw" != "$pw2" ]; then echo "Hai lần nhập không khớp."
+    else break; fi
+  done
+  install -d -m 700 -o "$user" -g "$user" "$home/.config" "$home/.config/selkies"
+  (umask 077; printf '%s\n' "$pw" > "$home/.config/selkies/password")
+  chown "$user:" "$home/.config/selkies/password"
+  unset pw pw2
+fi
+(cd "$dir" && as_user ./install.sh) </dev/null
+[ "$theme" = 0 ] || (cd "$dir" && as_user ./theme.sh) </dev/null || echo "Không đổi được giao diện, bỏ qua."
+
+if [ "$https" = 0 ]; then
+  say "Xong. Desktop chỉ nghe trong VM, vào bằng SSH:"
+  echo "    ssh -N -L 8080:127.0.0.1:8080 $user@<IP của VM>   rồi mở http://localhost:8080"
+  exit 0
+fi
+
+say "5/5 Bật HTTPS cho IP: ${allowed[*]}"
+echo "Cần mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp VM."
+(cd "$dir" && as_user ./expose.sh "${allowed[@]}") </dev/null
+
+echo
+echo "Đăng nhập desktop bằng user: $user và mật khẩu desktop vừa đặt."
+echo "IP của bạn đổi thì SSH vào VM bằng $user rồi chạy: cd ~/t10m-skylite && ./expose.sh"
