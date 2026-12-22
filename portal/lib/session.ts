@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 
 const COOKIE = 'skylite_session';
 const MAX_AGE = 60 * 60 * 24 * 7;
-const MIN_PASSWORD_LENGTH = 8;
+const MIN_PASSWORD_LENGTH = 16;
 
 const configuredPassword = () => process.env.PORTAL_PASSWORD?.trim() ?? '';
 
@@ -12,7 +12,7 @@ const configuredPassword = () => process.env.PORTAL_PASSWORD?.trim() ?? '';
 export function passwordProblem(): string | null {
   const { length } = configuredPassword();
   if (length === 0) return 'Chưa đặt biến PORTAL_PASSWORD trên Vercel. Thêm biến rồi Redeploy.';
-  // Nothing here limits login attempts, so the password itself has to be unguessable.
+  // The limit on login attempts is only best effort, so the password has to be unguessable.
   if (length < MIN_PASSWORD_LENGTH) {
     return `PORTAL_PASSWORD phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự. Sửa trên Vercel rồi Redeploy.`;
   }

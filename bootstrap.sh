@@ -41,14 +41,17 @@ if [ "$https" = 1 ] && [ ${#allowed[@]} -eq 0 ]; then
   ip="${SSH_CLIENT%% *}"
   [ -n "$ip" ] || ip="$(who -m --ips 2>/dev/null | sed -n 's/.*(\(.*\)).*/\1/p' | head -n 1)"
   ip="${ip#::ffff:}"
-  if [ -n "$ip" ]; then
-    allowed=("$ip")
-  else
-    read -rp "IP mạng của bạn (chỉ IP này mở được desktop): " ip
+  # The link only works over IPv4, so an IPv6 address would lock its owner out.
+  if [ -z "$ip" ] || [[ "$ip" = *:* ]]; then
+    echo "Xem IPv4 của bạn: mở https://api.ipify.org trong trình duyệt."
+    read -rp "IPv4 mạng của bạn (chỉ IP này mở được desktop): " ip
     [ -n "$ip" ] || die "Cần một IP. Hoặc chạy lại với --allow IP."
-    allowed=("$ip")
   fi
+  allowed=("$ip")
 fi
+for ip in "${allowed[@]}"; do
+  [[ "$ip" =~ ^[0-9.]+(/[0-9]+)?$ ]] || die "Không phải IPv4: $ip"
+done
 
 say "1/5 Gói cơ bản"
 apt-get update -qq

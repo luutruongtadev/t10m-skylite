@@ -18,11 +18,17 @@ while IFS= read -r -d '' var; do
   case "$var" in DISPLAY=*|XAUTHORITY=*|DBUS_*|XDG_*) export "${var?}" ;; esac
 done < "/proc/$pid/environ"
 
+gtk_pkg=orchis-gtk-theme cursor_pkg=bibata-cursor-theme mono_pkg=fonts-jetbrains-mono
 if [ "$mode" != --reset ]; then
   sudo apt-get update -qq
+  # Ubuntu 22.04 lacks some of these, so each has a similar stand-in.
+  has() { apt-cache show "$1" >/dev/null 2>&1; }
+  has orchis-gtk-theme || gtk_pkg=materia-gtk-theme
+  has bibata-cursor-theme || cursor_pkg=dmz-cursor-theme
+  has fonts-jetbrains-mono || mono_pkg=fonts-firacode
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    orchis-gtk-theme papirus-icon-theme bibata-cursor-theme \
-    fonts-inter fonts-jetbrains-mono fonts-noto-core fonts-noto-color-emoji \
+    "$gtk_pkg" papirus-icon-theme "$cursor_pkg" \
+    fonts-inter "$mono_pkg" fonts-noto-core fonts-noto-color-emoji \
     xfce4-whiskermenu-plugin librsvg2-common
 fi
 
@@ -50,12 +56,20 @@ else
   gtk=Orchis-Dark icons=Papirus-Dark cursor=Bibata-Modern-Ice dark_panel=true
   top=(0.10 0.16 0.25) bottom=(0.17 0.32 0.42)
 fi
+mono="JetBrains Mono"
+[ "$mono_pkg" = fonts-jetbrains-mono ] || mono="Fira Code"
+if [ "$gtk_pkg" = materia-gtk-theme ]; then
+  if [ "$mode" = --light ]; then gtk=Materia-light; else gtk=Materia-dark; fi
+fi
+if [ "$cursor_pkg" = dmz-cursor-theme ]; then
+  if [ "$mode" = --light ]; then cursor=DMZ-Black; else cursor=DMZ-White; fi
+fi
 
 set_prop xsettings /Net/ThemeName string "$gtk"
 set_prop xsettings /Net/IconThemeName string "$icons"
 set_prop xsettings /Gtk/CursorThemeName string "$cursor"
 set_prop xsettings /Gtk/FontName string "Inter 10"
-set_prop xsettings /Gtk/MonospaceFontName string "JetBrains Mono 10"
+set_prop xsettings /Gtk/MonospaceFontName string "$mono 10"
 set_prop xsettings /Xft/Antialias int 1
 set_prop xsettings /Xft/Hinting int 1
 set_prop xsettings /Xft/HintStyle string hintslight

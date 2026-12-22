@@ -7,6 +7,8 @@ set -euo pipefail
 
 CADDYFILE=/etc/caddy/Caddyfile
 MARKER="# Managed by skylite expose.sh"
+# Exists while Caddy is being installed by this script but not configured yet.
+PENDING=/etc/caddy/.skylite-pending
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
@@ -27,6 +29,7 @@ else
   client="${client%% *}"
   client="${client#::ffff:}"
   [ -n "$client" ] || die "Không biết IP của bạn vì đây không phải phiên SSH. Chạy: ./expose.sh <IP của bạn>"
+  case "$client" in *:*) die "Bạn đang SSH bằng IPv6 ($client), còn link desktop chỉ chạy trên IPv4. Mở https://api.ipify.org trong trình duyệt để xem IPv4 của bạn, rồi chạy: ./expose.sh <IPv4>" ;; esac
   allowed=("$client")
 fi
 python3 - "${allowed[@]}" <<'PY' || die "Danh sách IP không hợp lệ."
@@ -36,15 +39,17 @@ for a in sys.argv[1:]:
         net = ipaddress.ip_network(a, strict=False)
     except ValueError:
         sys.exit(f"Không phải IP: {a}")
-    if net.prefixlen < (16 if net.version == 4 else 32):
+    if net.version != 4:
+        sys.exit(f"Link desktop chỉ chạy trên IPv4, không dùng được: {a}")
+    if net.prefixlen < 16:
         sys.exit(f"Dải quá rộng: {a}")
 PY
 
-if command -v caddy >/dev/null; then
+if command -v caddy >/dev/null && ! sudo test -e "$PENDING"; then
   sudo grep -qsF "$MARKER" "$CADDYFILE" || die "Máy này đã dùng Caddy cho việc khác ($CADDYFILE). Script không ghi đè."
 fi
 
-port="$(sed -n 's/^SELKIES_PORT=//p' "$HOME/.config/skylite/env" 2>/dev/null | tail -n 1)"
+port="$(sed -n 's/^SELKIES_PORT=//p' "$HOME/.config/skylite/env" 2>/dev/null | tail -n 1 || true)"
 port="${port:-8080}"
 code() { curl -s --noproxy '*' -m 5 -o /dev/null -w '%{http_code}' "$@" || true; }
 # Without its own login, nothing but the address list would protect the desktop.
@@ -62,15 +67,25 @@ fi
 # sslip.io resolves this name to the address inside it, which a certificate needs.
 domain="${public_ip//./-}.sslip.io"
 
-if ! command -v caddy >/dev/null; then
+if ! command -v caddy >/dev/null || sudo test -e "$PENDING"; then
   busy="$(sudo ss -Hltnp "( sport = :80 or sport = :443 )" | grep -E "(0\.0\.0\.0|\*|\[::\]|${local_ip//./\\.}):(80|443) " || true)"
   [ -z "$busy" ] || die "Cổng 80 hoặc 443 đang có chương trình khác dùng:"$'\n'"$busy"
   say "Cài Caddy"
   sudo apt-get update -qq
+  if ! apt-cache show caddy >/dev/null 2>&1; then
+    # Ubuntu 22.04 and older do not package Caddy, so use its official repository.
+    key="$(curl -fsSL -m 30 https://dl.cloudsmith.io/public/caddy/stable/gpg.key)" || die "Không tải được khoá của kho Caddy."
+    sudo install -d -m 755 /etc/apt/keyrings
+    printf '%s\n' "$key" | sudo tee /etc/apt/keyrings/caddy-stable.asc >/dev/null
+    echo "deb [signed-by=/etc/apt/keyrings/caddy-stable.asc] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" |
+      sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+    sudo apt-get update -qq
+  fi
+  sudo install -d -m 755 /etc/caddy
+  sudo touch "$PENDING"
   # The package starts Caddy with a public sample page, so hold it until configured.
   sudo systemctl mask --quiet caddy
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends caddy || { sudo systemctl unmask --quiet caddy; die "Không cài được Caddy."; }
-  sudo systemctl unmask --quiet caddy
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends caddy || die "Không cài được Caddy. Chạy lại script để thử tiếp."
 fi
 
 say "Cấu hình"
@@ -93,6 +108,10 @@ $domain {
 CADDY
 caddy validate --adapter caddyfile --config "$tmp" >/dev/null 2>&1 || die "Cấu hình Caddy không hợp lệ."
 sudo install -m 644 "$tmp" "$CADDYFILE"
+if sudo test -e "$PENDING"; then
+  sudo systemctl unmask --quiet caddy
+  sudo rm -f "$PENDING"
+fi
 if command -v ufw >/dev/null && sudo ufw status | grep -q '^Status: active'; then
   sudo ufw allow 80/tcp >/dev/null
   sudo ufw allow 443/tcp >/dev/null

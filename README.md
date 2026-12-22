@@ -40,7 +40,7 @@ Dành cho máy không cài được Tailscale. Mở cổng TCP 80 và 443 trong 
 ./expose.sh
 ```
 
-Script in ra địa chỉ `https://...sslip.io`. Chỉ IP bạn đang SSH vào được; IP khác bị chặn trước khi tới trang đăng nhập.
+Script in ra địa chỉ `https://...sslip.io`. Chỉ IP bạn đang SSH vào được; IP khác bị chặn trước khi tới trang đăng nhập. Chỉ dùng được IPv4: nếu bạn SSH bằng IPv6, chạy `./expose.sh <IPv4 của bạn>`.
 
 | Việc | Lệnh |
 |---|---|
@@ -101,13 +101,13 @@ Theo tài liệu CloudFly, máy **theo giờ** vẫn bị tính phí ổ đĩa v
 | Biến | Giá trị |
 |---|---|
 | `CLOUDFLY_API_TOKEN` | Khoá API, lấy ở my.cloudfly.vn → **Tài khoản → Truy cập API** |
-| `PORTAL_PASSWORD` | Ít nhất 8 ký tự; nên tạo ngẫu nhiên bằng `openssl rand -base64 24` |
+| `PORTAL_PASSWORD` | Ít nhất 16 ký tự; nên tạo ngẫu nhiên bằng `openssl rand -base64 24` |
 
 4. Bấm **Deploy**. Đổi biến môi trường xong phải deploy lại mới có tác dụng.
 
 Đăng nhập lần đầu, portal mở trang **Cấu hình** để chọn VM và địa chỉ desktop. Phần này được nhớ riêng trên từng trình duyệt. Muốn đặt sẵn cho mọi trình duyệt thì thêm biến `CLOUDFLY_INSTANCE_ID` và `DESKTOP_URL`.
 
-Đổi `PORTAL_PASSWORD` sẽ đăng xuất mọi thiết bị.
+Đổi `PORTAL_PASSWORD` sẽ đăng xuất mọi thiết bị. Nhập sai 5 lần thì phải đợi 15 phút.
 
 Nếu trang đăng nhập báo thiếu hoặc sai `PORTAL_PASSWORD`, sửa biến trên Vercel rồi vào **Deployments → Redeploy**: biến mới chỉ có tác dụng ở bản deploy sau.
 
