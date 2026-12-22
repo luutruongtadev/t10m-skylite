@@ -4,3 +4,5 @@ export type Vm = {
   rawStatus: string;
   stoppedByProvider: boolean;
 };
+
+export type VmOption = { id: string; name: string; ip: string | null };

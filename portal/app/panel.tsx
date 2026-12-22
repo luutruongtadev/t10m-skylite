@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import type { Vm } from '@/lib/vm';
+import { call, message } from './client';
 import { logout } from './actions';
 
 const TIMEOUT = 3 * 60_000;
@@ -19,17 +20,6 @@ const ACTIONS = {
 } as const;
 
 type Pending = { action: keyof typeof ACTIONS; since: number };
-
-async function call<T>(url: string, method = 'GET'): Promise<T> {
-  const res = await fetch(url, { method, cache: 'no-store' });
-  if (res.status === 401) window.location.reload();
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(body?.error ?? 'Portal gặp lỗi. Thử lại sau.');
-  return body as T;
-}
-
-const message = (error: unknown) =>
-  error instanceof TypeError ? 'Mất kết nối mạng.' : (error as Error).message;
 
 export function Panel({ desktopUrl }: { desktopUrl: string | null }) {
   const [vm, setVm] = useState<Vm | null>(null);
@@ -127,7 +117,8 @@ export function Panel({ desktopUrl }: { desktopUrl: string | null }) {
         </>
       )}
 
-      <form action={logout}>
+      <form className="links" action={logout}>
+        <a className="link" href="/?cau-hinh">Cấu hình</a>
         <button className="link">Đăng xuất</button>
       </form>
     </section>

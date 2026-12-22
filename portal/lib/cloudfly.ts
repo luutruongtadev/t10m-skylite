@@ -1,5 +1,6 @@
 import 'server-only';
-import type { Vm } from './vm';
+import { getConfig } from './config';
+import type { Vm, VmOption } from './vm';
 
 const BASE_URL = process.env.CLOUDFLY_BASE_URL ?? 'https://api.cloudfly.vn/backend/api';
 
@@ -34,19 +35,38 @@ async function check(res: Response): Promise<void> {
     throw new CloudflyError('CloudFly từ chối token. Kiểm tra CLOUDFLY_API_TOKEN.');
   }
   if (res.status === 404) {
-    throw new CloudflyError('Không tìm thấy VM. Kiểm tra CLOUDFLY_INSTANCE_ID.');
+    throw new CloudflyError('Không tìm thấy VM. Vào Cấu hình để chọn lại.');
   }
   throw new CloudflyError(`CloudFly báo lỗi ${res.status}.`);
 }
 
-const instanceId = () => encodeURIComponent(env('CLOUDFLY_INSTANCE_ID'));
+async function instancePath(): Promise<string> {
+  const { instanceId } = await getConfig();
+  if (!instanceId) throw new CloudflyError('Chưa chọn VM.');
+  return `/instances/${instanceId}`;
+}
+
+// Starting is documented under /v2. Everything else is only known to exist on the
+// unversioned API, so that is used when /v2 does not have it.
+async function readWithFallback(path: string): Promise<Response> {
+  const res = await request(`/v2${path}`, 'GET');
+  return res.status === 404 || res.status === 405 ? request(path, 'GET') : res;
+}
+
+export async function listVms(): Promise<VmOption[]> {
+  const res = await readWithFallback('/instances');
+  await check(res);
+  const data = await res.json().catch(() => null);
+  const items: unknown[] = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
+  return items.flatMap((item) => {
+    const vm = item as { id?: unknown; display_name?: string; name?: string; accessIPv4?: string } | null;
+    if (typeof vm?.id !== 'string') return [];
+    return [{ id: vm.id, name: vm.display_name || vm.name || vm.id, ip: vm.accessIPv4 || null }];
+  });
+}
 
 export async function getVm(): Promise<Vm> {
-  let res = await request(`/v2/instances/${instanceId()}`, 'GET');
-  // Reading an instance is only known to exist on the unversioned path.
-  if (res.status === 404 || res.status === 405) {
-    res = await request(`/instances/${instanceId()}`, 'GET');
-  }
+  const res = await readWithFallback(await instancePath());
   await check(res);
 
   const data = await res.json().catch(() => null);
@@ -60,14 +80,15 @@ export async function getVm(): Promise<Vm> {
 }
 
 export async function startVm(): Promise<void> {
-  await check(await request(`/v2/instances/${instanceId()}/start`, 'POST'));
+  await check(await request(`/v2${await instancePath()}/start`, 'POST'));
 }
 
 export async function stopVm(): Promise<void> {
-  let res = await request(`/v2/instances/${instanceId()}/stop`, 'POST');
+  const path = await instancePath();
+  let res = await request(`/v2${path}/stop`, 'POST');
   // Assumed to mirror /start. The unversioned API is known to stop with a GET.
   if (res.status === 404 || res.status === 405) {
-    res = await request(`/instances/${instanceId()}/stop`, 'GET');
+    res = await request(`${path}/stop`, 'GET');
   }
   await check(res);
 }

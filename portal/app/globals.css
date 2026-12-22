@@ -45,3 +45,14 @@ button, a.primary { font: inherit; cursor: pointer; }
 .hint { color: var(--muted); font-size: .875rem; }
 @keyframes pulse { to { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .status::before { animation: none !important; } }
+.links { display: flex; gap: 20px; }
+.fields { display: grid; gap: 16px; }
+fieldset { display: grid; gap: 8px; min-width: 0; padding: 0; border: 0; }
+legend { margin-bottom: 6px; font-weight: 600; }
+.vm {
+  display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px 12px; font-weight: 400;
+  cursor: pointer; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere;
+}
+.vm:has(:checked) { border-color: var(--accent); }
+.vm input { width: auto; accent-color: var(--accent); }
+.vm > span { display: grid; min-width: 0; }

@@ -70,11 +70,11 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 | Biến | Giá trị |
 |---|---|
 | `CLOUDFLY_API_TOKEN` | Token API của CloudFly |
-| `CLOUDFLY_INSTANCE_ID` | ID của VM |
 | `PORTAL_PASSWORD` | Ít nhất 16 ký tự, tạo bằng `openssl rand -base64 24` |
-| `DESKTOP_URL` | Tùy chọn: địa chỉ `https://...ts.net` của desktop |
 
 4. Bấm **Deploy**. Đổi biến môi trường xong phải deploy lại mới có tác dụng.
+
+Đăng nhập lần đầu, portal mở trang **Cấu hình** để chọn VM và địa chỉ desktop. Phần này được nhớ riêng trên từng trình duyệt. Muốn đặt sẵn cho mọi trình duyệt thì thêm biến `CLOUDFLY_INSTANCE_ID` và `DESKTOP_URL`.
 
 Đổi `PORTAL_PASSWORD` sẽ đăng xuất mọi thiết bị.
 
