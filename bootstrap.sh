@@ -41,7 +41,7 @@ if [ "$https" = 1 ] && [ ${#allowed[@]} -eq 0 ]; then
   # sudo drops SSH_CLIENT, so fall back to where this terminal's login came from.
   ssh_client="${SSH_CLIENT:-${SSH_CONNECTION:-}}"
   ip="${ssh_client%% *}"
-  [ -n "$ip" ] || ip="$(who -m --ips 2>/dev/null | sed -n 's/.*(\(.*\)).*/\1/p' | head -n 1)"
+  [ -n "$ip" ] || ip="$(who -m --ips 2>/dev/null | sed -n 's/.*(\(.*\)).*/\1/p' | head -n 1 || true)"
   ip="${ip#::ffff:}"
   # The link only works over IPv4, so an IPv6 address would lock its owner out.
   if [ -z "$ip" ] || [[ "$ip" = *:* ]]; then
