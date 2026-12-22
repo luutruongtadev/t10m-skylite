@@ -78,6 +78,8 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 
 Đổi `PORTAL_PASSWORD` sẽ đăng xuất mọi thiết bị.
 
+Nếu trang đăng nhập báo thiếu hoặc sai `PORTAL_PASSWORD`, sửa biến trên Vercel rồi vào **Deployments → Redeploy**: biến mới chỉ có tác dụng ở bản deploy sau.
+
 Chạy trên máy: vào `portal/`, chép `.env.example` thành `.env.local`, điền giá trị, rồi `npm install && npm run dev`.
 
 ## Gỡ
