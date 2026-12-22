@@ -71,9 +71,17 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 
 Đóng tab trình duyệt không đóng ứng dụng trên VM.
 
-## Portal bật/tắt VM (Vercel)
+## Portal quản lý VM (Vercel)
 
-`portal/` là trang Next.js có mật khẩu, dùng để xem trạng thái và bật/tắt VM trên CloudFly. Token API chỉ nằm trên máy chủ Vercel, không gửi xuống trình duyệt.
+`portal/` là trang Next.js có mật khẩu, dùng [API v2 của CloudFly](https://docs.cloudfly.vn/api) để:
+
+- xem trạng thái, IP, cấu hình, hệ điều hành, mức dùng CPU/RAM và giá theo giờ của VM;
+- bật, tắt, khởi động lại (thường hoặc ngắt nguồn);
+- mở desktop, hoặc mở màn hình console của CloudFly khi desktop không lên.
+
+Khoá API chỉ nằm trên máy chủ Vercel, không gửi xuống trình duyệt. Khoá này có toàn quyền trên tài khoản CloudFly, nên đừng bật giới hạn IP cho nó (IP của Vercel thay đổi) và đừng đưa nó vào đâu khác.
+
+Theo tài liệu CloudFly, máy **theo giờ** vẫn bị tính phí ổ đĩa và IP khi đã tắt.
 
 1. Trên Vercel, chọn **Add New > Project** và import repo này.
 2. Đặt **Root Directory** là `portal`.
@@ -81,7 +89,7 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 
 | Biến | Giá trị |
 |---|---|
-| `CLOUDFLY_API_TOKEN` | Token API của CloudFly |
+| `CLOUDFLY_API_TOKEN` | Khoá API, lấy ở my.cloudfly.vn → **Tài khoản → Truy cập API** |
 | `PORTAL_PASSWORD` | Ít nhất 8 ký tự; nên tạo ngẫu nhiên bằng `openssl rand -base64 24` |
 
 4. Bấm **Deploy**. Đổi biến môi trường xong phải deploy lại mới có tác dụng.
