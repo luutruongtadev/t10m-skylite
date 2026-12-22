@@ -62,3 +62,12 @@ export async function getVm(): Promise<Vm> {
 export async function startVm(): Promise<void> {
   await check(await request(`/v2/instances/${instanceId()}/start`, 'POST'));
 }
+
+export async function stopVm(): Promise<void> {
+  let res = await request(`/v2/instances/${instanceId()}/stop`, 'POST');
+  // Assumed to mirror /start. The unversioned API is known to stop with a GET.
+  if (res.status === 404 || res.status === 405) {
+    res = await request(`/instances/${instanceId()}/stop`, 'GET');
+  }
+  await check(res);
+}
