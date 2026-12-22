@@ -7,10 +7,10 @@ Dùng VM Ubuntu như máy làm việc ngay trong trình duyệt, dựa trên [Se
 Một lệnh làm hết: tạo user, cài desktop, bật HTTPS và in ra link. SSH vào VM bằng `root` từ chính mạng bạn sẽ dùng, mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh --theme
+curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh --theme --apps
 ```
 
-Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Chỉ IP bạn đang SSH vào mở được link. Tùy chọn: `--user NAME` đổi tên user, `--allow IP` chọn IP được vào, `--no-https` chỉ dùng qua SSH. Chạy lại bao nhiêu lần cũng được.
+Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Chỉ IP bạn đang SSH vào mở được link. Tùy chọn: `--theme` đổi giao diện, `--apps` cài Chrome, Claude Code và Docker, `--user NAME` đổi tên user, `--allow IP` chọn IP được vào, `--no-https` chỉ dùng qua SSH. Chạy lại bao nhiêu lần cũng được.
 
 Các mục dưới đây là từng bước riêng lẻ, dùng khi cần chỉnh một phần.
 
@@ -57,6 +57,17 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 ./theme.sh --light   # sáng
 ./theme.sh --reset   # về mặc định của XFCE
 ```
+
+## Chrome, Claude Code, Docker
+
+```bash
+./apps.sh                  # cả ba
+./apps.sh claude docker    # chỉ cái cần
+```
+
+- **Claude Code:** mở terminal mới trên desktop, gõ `claude` rồi đăng nhập. Cần gói Claude trả phí hoặc tài khoản Console.
+- **Docker:** khởi động lại VM một lần để dùng `docker` không cần `sudo`. User trong nhóm `docker` có quyền ngang root.
+- **Cổng của Docker** (`-p 3000:3000`) mặc định chỉ mở trên `127.0.0.1`, vì Docker bỏ qua tường lửa `ufw`. Muốn mở ra ngoài, ghi rõ `-p 0.0.0.0:3000:3000`.
 
 ## Vận hành
 
