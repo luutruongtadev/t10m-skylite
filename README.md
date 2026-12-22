@@ -70,7 +70,7 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 | Biến | Giá trị |
 |---|---|
 | `CLOUDFLY_API_TOKEN` | Token API của CloudFly |
-| `PORTAL_PASSWORD` | Ít nhất 16 ký tự, tạo bằng `openssl rand -base64 24` |
+| `PORTAL_PASSWORD` | Ít nhất 8 ký tự; nên tạo ngẫu nhiên bằng `openssl rand -base64 24` |
 
 4. Bấm **Deploy**. Đổi biến môi trường xong phải deploy lại mới có tác dụng.
 

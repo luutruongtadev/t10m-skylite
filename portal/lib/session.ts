@@ -4,15 +4,25 @@ import { cookies } from 'next/headers';
 
 const COOKIE = 'skylite_session';
 const MAX_AGE = 60 * 60 * 24 * 7;
-const MIN_PASSWORD_LENGTH = 16;
+const MIN_PASSWORD_LENGTH = 8;
+
+const configuredPassword = () => process.env.PORTAL_PASSWORD?.trim() ?? '';
+
+/** Why nobody can log in, or null when the password is set up properly. */
+export function passwordProblem(): string | null {
+  const { length } = configuredPassword();
+  if (length === 0) return 'Chưa đặt biến PORTAL_PASSWORD trên Vercel. Thêm biến rồi Redeploy.';
+  // Nothing here limits login attempts, so the password itself has to be unguessable.
+  if (length < MIN_PASSWORD_LENGTH) {
+    return `PORTAL_PASSWORD phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự. Sửa trên Vercel rồi Redeploy.`;
+  }
+  return null;
+}
 
 function password(): string {
-  const value = process.env.PORTAL_PASSWORD ?? '';
-  // Nothing here limits login attempts, so the password itself has to be unguessable.
-  if (value.length < MIN_PASSWORD_LENGTH) {
-    throw new Error(`PORTAL_PASSWORD must be set to at least ${MIN_PASSWORD_LENGTH} characters`);
-  }
-  return value;
+  const problem = passwordProblem();
+  if (problem) throw new Error(problem);
+  return configuredPassword();
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -26,7 +36,7 @@ function sign(expires: string): string {
 }
 
 export function checkPassword(input: string): boolean {
-  return safeEqual(input, password());
+  return safeEqual(input.trim(), password());
 }
 
 export async function createSession(): Promise<void> {
@@ -45,7 +55,10 @@ export async function deleteSession(): Promise<void> {
 }
 
 export async function isLoggedIn(): Promise<boolean> {
+  // Read the cookie before anything can return: that is what keeps the page from being
+  // prerendered at build time, when the password may not be set yet.
   const [expires, signature] = ((await cookies()).get(COOKIE)?.value ?? '').split('.');
+  if (passwordProblem()) return false;
   if (!expires || !signature) return false;
   return safeEqual(signature, sign(expires)) && Number(expires) > Date.now() / 1000;
 }

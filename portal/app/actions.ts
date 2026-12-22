@@ -1,9 +1,11 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { isInstanceId, parseDesktopUrl, saveConfig } from '@/lib/config';
-import { checkPassword, createSession, deleteSession, isLoggedIn } from '@/lib/session';
+import { checkPassword, createSession, deleteSession, isLoggedIn, passwordProblem } from '@/lib/session';
 
 export async function login(_previous: string | null, form: FormData): Promise<string | null> {
+  const problem = passwordProblem();
+  if (problem) return problem;
   if (!checkPassword(String(form.get('password') ?? ''))) return 'Sai mật khẩu.';
   await createSession();
   redirect('/');
