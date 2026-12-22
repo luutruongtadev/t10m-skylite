@@ -4,13 +4,23 @@ Dùng VM Ubuntu như máy làm việc ngay trong trình duyệt, dựa trên [Se
 
 ## Cài nhanh trên VM mới
 
-Một lệnh làm hết: tạo user, cài desktop, bật HTTPS và in ra link. SSH vào VM bằng `root` từ chính mạng bạn sẽ dùng, mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy:
+Một lệnh cài hết: tạo user, cài desktop và giao diện, Chrome, Claude Code (tự chạy Remote Control mỗi khi bật máy), Docker, bật HTTPS và in ra link. SSH vào VM bằng `root`, mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh --theme --apps
+curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh
 ```
 
-Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Chỉ IP bạn đang SSH vào mở được link. Tùy chọn: `--theme` đổi giao diện, `--apps` cài Chrome, Claude Code và Docker, `--claude` tự mở Claude Code với Remote Control mỗi khi desktop khởi động, `--user NAME` đổi tên user, `--allow IP` chọn IP được vào, `--no-https` chỉ dùng qua SSH. Chạy lại bao nhiêu lần cũng được.
+Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Mặc định chỉ IP bạn đang SSH vào mở được link.
+
+| Tuỳ chọn | Tác dụng |
+|---|---|
+| `--public` | Mọi IP mở được link; chỉ còn mật khẩu desktop bảo vệ |
+| `--allow IP` | Chỉ IP này mở được link (lặp lại để thêm IP) |
+| `--user NAME` | Đổi tên user (mặc định `dev`) |
+| `--no-theme`, `--no-apps`, `--no-claude` | Bỏ giao diện / Chrome, Claude Code, Docker / Claude tự chạy |
+| `--no-https` | Không mở ra ngoài, chỉ vào qua SSH |
+
+Chạy lại bao nhiêu lần cũng được. Xong thì vào desktop, trong cửa sổ "Claude Remote Control" đăng nhập Claude một lần (xem mục [Claude Code tự chạy](#claude-code-tự-chạy-với-remote-control)).
 
 Các mục dưới đây là từng bước riêng lẻ, dùng khi cần chỉnh một phần.
 

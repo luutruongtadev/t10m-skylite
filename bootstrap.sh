@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# Sets up Skylite on a fresh Ubuntu VM in one go, run as root:
-#   creates the user, installs the desktop, serves it over HTTPS, prints the link.
+# Sets up Skylite on a fresh Ubuntu VM in one go, run as root: creates the user,
+# installs the desktop and its theme, Chrome, Claude Code with Remote Control at
+# startup and Docker, serves the desktop over HTTPS and prints the link.
 #
 #   curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh
-#   sudo bash bootstrap.sh [--user NAME] [--allow IP]... [--theme] [--apps] [--claude] [--no-https]
+#   sudo bash bootstrap.sh [--user NAME] [--allow IP]... [--public]
+#                          [--no-theme] [--no-apps] [--no-claude] [--no-https]
+#
+#   --allow IP   only this address may open the desktop (default: the one you SSH from)
+#   --public     any address may; only the desktop password protects it
 #
 # Safe to run again: what is already done is kept.
 set -euo pipefail
@@ -15,16 +20,18 @@ SUDOERS_TMP=/etc/sudoers.d/90-skylite-setup
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
 
-user=dev theme=0 apps=0 claude=0 https=1 allowed=()
+user=dev theme=1 apps=1 claude=1 https=1 public=0 allowed=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --user) [ $# -ge 2 ] || die "--user cần tên user."; user="$2"; shift 2 ;;
     --allow) [ $# -ge 2 ] || die "--allow cần một IP."; allowed+=("$2"); shift 2 ;;
-    --theme) theme=1; shift ;;
-    --apps) apps=1; shift ;;
-    --claude) claude=1; shift ;;
+    --public) public=1; shift ;;
+    --no-theme) theme=0; shift ;;
+    --no-apps) apps=0; shift ;;
+    --no-claude) claude=0; shift ;;
     --no-https) https=0; shift ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    --theme|--apps|--claude) shift ;;  # on by default now; kept for old commands
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) die "Không hiểu tùy chọn: $1" ;;
   esac
 done
@@ -33,12 +40,13 @@ done
 [ -t 0 ] || die "Script cần hỏi mật khẩu. Tải file về rồi chạy, đừng dùng curl | bash."
 [[ "$user" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "Tên user không hợp lệ: $user"
 [ "$user" != root ] || die "Desktop không chạy bằng root. Chọn tên khác với --user."
+[ "$public" = 0 ] || [ ${#allowed[@]} -eq 0 ] || die "--public không đi kèm --allow."
 . /etc/os-release
 [ "${ID:-}" = ubuntu ] || [ "${ID_LIKE:-}" = debian ] || [ "${ID:-}" = debian ] || die "Chỉ hỗ trợ Ubuntu/Debian."
 [ -d /run/systemd/system ] || die "Máy này không chạy systemd."
 
 # Who to let in over HTTPS: the address this admin session comes from, unless told.
-if [ "$https" = 1 ] && [ ${#allowed[@]} -eq 0 ]; then
+if [ "$https" = 1 ] && [ "$public" = 0 ] && [ ${#allowed[@]} -eq 0 ]; then
   # sudo drops SSH_CLIENT, so fall back to where this terminal's login came from.
   ssh_client="${SSH_CLIENT:-${SSH_CONNECTION:-}}"
   ip="${ssh_client%% *}"
@@ -110,8 +118,12 @@ if [ ! -s "$home/.config/selkies/password" ]; then
 fi
 (cd "$dir" && as_user ./install.sh) </dev/null
 [ "$theme" = 0 ] || (cd "$dir" && as_user ./theme.sh) </dev/null || echo "Không đổi được giao diện, bỏ qua."
-[ "$apps" = 0 ] || (cd "$dir" && as_user ./apps.sh) </dev/null || echo "Chưa cài đủ ứng dụng. Chạy lại sau: cd ~/t10m-skylite && ./apps.sh"
+if [ "$apps" = 1 ]; then
+  say "Cài Chrome, Claude Code, Docker"
+  (cd "$dir" && as_user ./apps.sh) </dev/null || echo "Chưa cài đủ ứng dụng. Chạy lại sau: cd ~/t10m-skylite && ./apps.sh"
+fi
 if [ "$claude" = 1 ]; then
+  say "Claude Remote Control tự chạy cùng desktop"
   { [ "$apps" = 1 ] || (cd "$dir" && as_user ./apps.sh claude); } </dev/null &&
     (cd "$dir" && as_user ./claude-rc.sh) </dev/null ||
     echo "Chưa bật được Claude Remote Control. Chạy lại sau: cd ~/t10m-skylite && ./claude-rc.sh"
@@ -123,9 +135,14 @@ if [ "$https" = 0 ]; then
   exit 0
 fi
 
-say "5/5 Bật HTTPS cho IP: ${allowed[*]}"
 echo "Cần mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp VM."
-(cd "$dir" && as_user ./expose.sh "${allowed[@]}") </dev/null
+if [ "$public" = 1 ]; then
+  say "5/5 Bật HTTPS cho mọi IP"
+  (cd "$dir" && as_user ./expose.sh --public) </dev/null
+else
+  say "5/5 Bật HTTPS cho IP: ${allowed[*]}"
+  (cd "$dir" && as_user ./expose.sh "${allowed[@]}") </dev/null
+fi
 
 echo
 echo "Đăng nhập desktop bằng user: $user và mật khẩu desktop vừa đặt."
