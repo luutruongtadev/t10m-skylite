@@ -42,7 +42,7 @@ Dành cho máy không cài được Tailscale. Mở cổng TCP 80 và 443 trong 
 
 Script in ra địa chỉ `https://...sslip.io`. Chỉ IP bạn đang SSH vào được; IP khác bị chặn trước khi tới trang đăng nhập. Chỉ dùng được IPv4: nếu bạn SSH bằng IPv6, chạy `./expose.sh <IPv4 của bạn>`.
 
-Với `--public`, ai cũng tới được trang đăng nhập và chỉ còn mật khẩu desktop bảo vệ VM. Mật khẩu phải có ít nhất 12 ký tự; nên tạo ngẫu nhiên.
+Với `--public`, ai cũng tới được trang đăng nhập và chỉ còn mật khẩu desktop bảo vệ VM. Nên đặt mật khẩu dài.
 
 | Việc | Lệnh |
 |---|---|

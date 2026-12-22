@@ -30,7 +30,7 @@ if [ "${1:-}" = --public ]; then
   public=1 allowed=()
   # Anyone can now guess at the login, and nothing limits how often.
   pw="$(head -n 1 "$HOME/.config/selkies/password" 2>/dev/null || true)"
-  [ ${#pw} -ge 12 ] || die "Mở cho mọi IP cần mật khẩu desktop ít nhất 12 ký tự. Sửa ~/.config/selkies/password, chạy: systemctl --user restart skylite (đóng mọi ứng dụng đang mở), rồi chạy lại."
+  [ ${#pw} -ge 12 ] || echo "Lưu ý: mật khẩu desktop ngắn, dễ bị dò ra khi mở cho mọi IP."
   unset pw
 elif [ $# -gt 0 ]; then
   allowed=("$@")
