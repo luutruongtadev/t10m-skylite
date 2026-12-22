@@ -7,10 +7,10 @@ Dùng VM Ubuntu như máy làm việc ngay trong trình duyệt, dựa trên [Se
 Một lệnh làm hết: tạo user, cài desktop, bật HTTPS và in ra link. SSH vào VM bằng `root` từ chính mạng bạn sẽ dùng, mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh --theme
+curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh --theme --apps
 ```
 
-Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Chỉ IP bạn đang SSH vào mở được link. Tùy chọn: `--user NAME` đổi tên user, `--allow IP` chọn IP được vào, `--no-https` chỉ dùng qua SSH. Chạy lại bao nhiêu lần cũng được.
+Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop. Chỉ IP bạn đang SSH vào mở được link. Tùy chọn: `--theme` đổi giao diện, `--apps` cài Chrome, Claude Code và Docker, `--user NAME` đổi tên user, `--allow IP` chọn IP được vào, `--no-https` chỉ dùng qua SSH. Chạy lại bao nhiêu lần cũng được.
 
 Các mục dưới đây là từng bước riêng lẻ, dùng khi cần chỉnh một phần.
 
@@ -40,12 +40,15 @@ Dành cho máy không cài được Tailscale. Mở cổng TCP 80 và 443 trong 
 ./expose.sh
 ```
 
-Script in ra địa chỉ `https://...sslip.io`. Chỉ IP bạn đang SSH vào được; IP khác bị chặn trước khi tới trang đăng nhập.
+Script in ra địa chỉ `https://...sslip.io`. Chỉ IP bạn đang SSH vào được; IP khác bị chặn trước khi tới trang đăng nhập. Chỉ dùng được IPv4: nếu bạn SSH bằng IPv6, chạy `./expose.sh <IPv4 của bạn>`.
+
+Với `--public`, ai cũng tới được trang đăng nhập và chỉ còn mật khẩu desktop bảo vệ VM. Nên đặt mật khẩu dài.
 
 | Việc | Lệnh |
 |---|---|
 | IP của bạn đổi | SSH lại rồi chạy `./expose.sh` |
 | Cho nhiều IP (thay cả danh sách cũ) | `./expose.sh IP1 IP2` |
+| Không chặn IP nào (điện thoại, 4G) | `./expose.sh --public` |
 | Tắt | `./expose.sh --off` |
 
 ## Giao diện đẹp hơn
@@ -57,6 +60,17 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 ./theme.sh --light   # sáng
 ./theme.sh --reset   # về mặc định của XFCE
 ```
+
+## Chrome, Claude Code, Docker
+
+```bash
+./apps.sh                  # cả ba
+./apps.sh claude docker    # chỉ cái cần
+```
+
+- **Claude Code:** mở terminal mới trên desktop, gõ `claude` rồi đăng nhập. Cần gói Claude trả phí hoặc tài khoản Console.
+- **Docker:** khởi động lại VM một lần để dùng `docker` không cần `sudo`. User trong nhóm `docker` có quyền ngang root.
+- **Cổng của Docker** (`-p 3000:3000`) mặc định chỉ mở trên `127.0.0.1`, vì Docker bỏ qua tường lửa `ufw`. Muốn mở ra ngoài, ghi rõ `-p 0.0.0.0:3000:3000`.
 
 ## Vận hành
 
@@ -96,7 +110,7 @@ Theo tài liệu CloudFly, máy **theo giờ** vẫn bị tính phí ổ đĩa v
 
 Đăng nhập lần đầu, portal mở trang **Cấu hình** để chọn VM và địa chỉ desktop. Phần này được nhớ riêng trên từng trình duyệt. Muốn đặt sẵn cho mọi trình duyệt thì thêm biến `CLOUDFLY_INSTANCE_ID` và `DESKTOP_URL`.
 
-Đổi `PORTAL_PASSWORD` sẽ đăng xuất mọi thiết bị.
+Đổi `PORTAL_PASSWORD` sẽ đăng xuất mọi thiết bị. Nhập sai 5 lần thì phải đợi 15 phút.
 
 Nếu trang đăng nhập báo thiếu hoặc sai `PORTAL_PASSWORD`, sửa biến trên Vercel rồi vào **Deployments → Redeploy**: biến mới chỉ có tác dụng ở bản deploy sau.
 

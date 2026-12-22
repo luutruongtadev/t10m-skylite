@@ -3,7 +3,7 @@
 #   creates the user, installs the desktop, serves it over HTTPS, prints the link.
 #
 #   curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh
-#   sudo bash bootstrap.sh [--user NAME] [--allow IP]... [--theme] [--no-https]
+#   sudo bash bootstrap.sh [--user NAME] [--allow IP]... [--theme] [--apps] [--no-https]
 #
 # Safe to run again: what is already done is kept.
 set -euo pipefail
@@ -15,12 +15,13 @@ SUDOERS_TMP=/etc/sudoers.d/90-skylite-setup
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
 
-user=dev theme=0 https=1 allowed=()
+user=dev theme=0 apps=0 https=1 allowed=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --user) [ $# -ge 2 ] || die "--user cần tên user."; user="$2"; shift 2 ;;
     --allow) [ $# -ge 2 ] || die "--allow cần một IP."; allowed+=("$2"); shift 2 ;;
     --theme) theme=1; shift ;;
+    --apps) apps=1; shift ;;
     --no-https) https=0; shift ;;
     -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
     *) die "Không hiểu tùy chọn: $1" ;;
@@ -42,14 +43,17 @@ if [ "$https" = 1 ] && [ ${#allowed[@]} -eq 0 ]; then
   ip="${ssh_client%% *}"
   [ -n "$ip" ] || ip="$(who -m --ips 2>/dev/null | sed -n 's/.*(\(.*\)).*/\1/p' | head -n 1)"
   ip="${ip#::ffff:}"
-  if [ -n "$ip" ]; then
-    allowed=("$ip")
-  else
-    read -rp "IP mạng của bạn (chỉ IP này mở được desktop): " ip
+  # The link only works over IPv4, so an IPv6 address would lock its owner out.
+  if [ -z "$ip" ] || [[ "$ip" = *:* ]]; then
+    echo "Xem IPv4 của bạn: mở https://api.ipify.org trong trình duyệt."
+    read -rp "IPv4 mạng của bạn (chỉ IP này mở được desktop): " ip
     [ -n "$ip" ] || die "Cần một IP. Hoặc chạy lại với --allow IP."
-    allowed=("$ip")
   fi
+  allowed=("$ip")
 fi
+for ip in "${allowed[@]}"; do
+  [[ "$ip" =~ ^[0-9.]+(/[0-9]+)?$ ]] || die "Không phải IPv4: $ip"
+done
 
 say "1/5 Gói cơ bản"
 apt-get update -qq
@@ -105,6 +109,7 @@ if [ ! -s "$home/.config/selkies/password" ]; then
 fi
 (cd "$dir" && as_user ./install.sh) </dev/null
 [ "$theme" = 0 ] || (cd "$dir" && as_user ./theme.sh) </dev/null || echo "Không đổi được giao diện, bỏ qua."
+[ "$apps" = 0 ] || (cd "$dir" && as_user ./apps.sh) </dev/null || echo "Chưa cài đủ ứng dụng. Chạy lại sau: cd ~/t10m-skylite && ./apps.sh"
 
 if [ "$https" = 0 ]; then
   say "Xong. Desktop chỉ nghe trong VM, vào bằng SSH:"
