@@ -1,7 +1,7 @@
 [Unit]
 Description=Skylite remote desktop (Selkies + XFCE)
 Documentation=https://github.com/selkies-project/selkies
-StartLimitIntervalSec=300
+StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]

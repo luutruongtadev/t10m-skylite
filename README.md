@@ -20,6 +20,16 @@ sudo tailscale serve --bg 8080
 
 Mở địa chỉ `https://...ts.net` được in ra, đăng nhập bằng tên user Ubuntu và mật khẩu đã đặt.
 
+## Giao diện đẹp hơn
+
+Chạy khi desktop đang bật, bằng cùng user đã cài:
+
+```bash
+./theme.sh           # tối
+./theme.sh --light   # sáng
+./theme.sh --reset   # về mặc định của XFCE
+```
+
 ## Vận hành
 
 | Việc | Lệnh |
