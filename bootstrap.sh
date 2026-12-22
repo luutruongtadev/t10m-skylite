@@ -37,7 +37,9 @@ done
 
 # Who to let in over HTTPS: the address this admin session comes from, unless told.
 if [ "$https" = 1 ] && [ ${#allowed[@]} -eq 0 ]; then
-  ip="${SSH_CLIENT%% *}"
+  # sudo drops SSH_CLIENT, so fall back to where this terminal's login came from.
+  ssh_client="${SSH_CLIENT:-${SSH_CONNECTION:-}}"
+  ip="${ssh_client%% *}"
   [ -n "$ip" ] || ip="$(who -m --ips 2>/dev/null | sed -n 's/.*(\(.*\)).*/\1/p' | head -n 1)"
   ip="${ip#::ffff:}"
   if [ -n "$ip" ]; then
