@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 
 const COOKIE = 'skylite_session';
 const MAX_AGE = 60 * 60 * 24 * 7;
-const MIN_PASSWORD_LENGTH = 16;
+const MIN_PASSWORD_LENGTH = 8;
 
 const configuredPassword = () => process.env.PORTAL_PASSWORD?.trim() ?? '';
 

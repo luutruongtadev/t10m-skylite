@@ -104,7 +104,7 @@ Theo tài liệu CloudFly, máy **theo giờ** vẫn bị tính phí ổ đĩa v
 | Biến | Giá trị |
 |---|---|
 | `CLOUDFLY_API_TOKEN` | Khoá API, lấy ở my.cloudfly.vn → **Tài khoản → Truy cập API** |
-| `PORTAL_PASSWORD` | Ít nhất 16 ký tự; nên tạo ngẫu nhiên bằng `openssl rand -base64 24` |
+| `PORTAL_PASSWORD` | Ít nhất 8 ký tự; nên tạo ngẫu nhiên bằng `openssl rand -base64 24` |
 
 4. Bấm **Deploy**. Đổi biến môi trường xong phải deploy lại mới có tác dụng.
 
