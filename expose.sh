@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# DRAFT: not tested yet. Do not run it on the VM.
 # Serves the desktop over HTTPS on the VM's public IP, to allowed addresses only.
 #   ./expose.sh                allow the address this SSH session comes from
 #   ./expose.sh IP [IP...]     allow exactly these addresses or CIDR ranges

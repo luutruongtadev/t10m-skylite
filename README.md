@@ -20,6 +20,22 @@ sudo tailscale serve --bg 8080
 
 Mở địa chỉ `https://...ts.net` được in ra, đăng nhập bằng tên user Ubuntu và mật khẩu đã đặt.
 
+## Vào thẳng bằng HTTPS qua IP công khai
+
+Dành cho máy không cài được Tailscale. Mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi SSH vào VM từ chính mạng bạn sẽ dùng và chạy:
+
+```bash
+./expose.sh
+```
+
+Script in ra địa chỉ `https://...sslip.io`. Chỉ IP bạn đang SSH vào được; IP khác bị chặn trước khi tới trang đăng nhập.
+
+| Việc | Lệnh |
+|---|---|
+| IP của bạn đổi | SSH lại rồi chạy `./expose.sh` |
+| Cho nhiều IP (thay cả danh sách cũ) | `./expose.sh IP1 IP2` |
+| Tắt | `./expose.sh --off` |
+
 ## Giao diện đẹp hơn
 
 Chạy khi desktop đang bật, bằng cùng user đã cài:
