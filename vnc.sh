@@ -19,7 +19,10 @@ say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -ne 0 ] || die "Chạy bằng user đã cài desktop, không dùng root hay sudo."
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+# A terminal on the desktop has the session's own runtime directory and bus, where
+# neither systemd nor the services' sockets are.
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 
 caddy_managed() { sudo grep -qsF "$MARKER" "$CADDYFILE"; }
 reload_caddy() {

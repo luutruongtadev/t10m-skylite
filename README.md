@@ -131,6 +131,12 @@ Claude Code không có hướng dẫn chính thức để chạy Remote Control 
 
 ## Vận hành
 
+Các lệnh `systemctl --user` dưới đây chạy qua SSH. Trong terminal trên desktop, chúng báo `Failed to get LoadState` vì desktop có bus riêng; chạy dòng này trước trong terminal đó:
+
+```bash
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus XDG_RUNTIME_DIR=/run/user/$(id -u)
+```
+
 | Việc | Lệnh |
 |---|---|
 | Trạng thái | `systemctl --user status skylite` |

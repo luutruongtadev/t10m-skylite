@@ -80,7 +80,9 @@ install -m 644 "$REPO_DIR/systemd/skylite.service" "$UNIT_DIR/skylite.service"
 
 # Lingering starts the user's services at boot, without anyone logging in.
 sudo loginctl enable-linger "$(id -un)"
+# A terminal on the desktop has the session's own bus, which has no systemd on it.
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 for _ in $(seq 20); do [ -S "$XDG_RUNTIME_DIR/systemd/private" ] && break; sleep 0.5; done
 systemctl --user daemon-reload
 systemctl --user enable --quiet skylite.service
