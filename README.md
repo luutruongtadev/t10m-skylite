@@ -17,6 +17,7 @@ Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop.
 | `--public` | Mọi IP mở được link; chỉ còn mật khẩu desktop bảo vệ |
 | `--allow IP` | Chỉ IP này mở được link (lặp lại để thêm IP) |
 | `--user NAME` | Đổi tên user (mặc định `dev`) |
+| `--desktop plasma` | Dùng KDE Plasma thay cho XFCE (xem [KDE Plasma](#kde-plasma)) |
 | `--no-theme`, `--no-apps`, `--no-claude`, `--no-vnc` | Bỏ giao diện / Chrome, Claude Code, Docker / Claude tự chạy / noVNC |
 | `--no-https` | Không mở ra ngoài, chỉ vào qua SSH |
 
@@ -32,7 +33,7 @@ Cần Ubuntu có systemd và một user thường có quyền `sudo`. Trên VM:
 ./install.sh
 ```
 
-Script cài XFCE và Selkies, hỏi mật khẩu, rồi tạo dịch vụ tự chạy khi VM khởi động. Chạy lại bao nhiêu lần cũng được; mật khẩu và cấu hình cũ được giữ nguyên.
+Script cài XFCE và Selkies, hỏi mật khẩu, rồi tạo dịch vụ tự chạy khi VM khởi động. Muốn dùng KDE Plasma thì chạy `./install.sh --desktop plasma`. Chạy lại bao nhiêu lần cũng được; mật khẩu và cấu hình cũ được giữ nguyên.
 
 Desktop chỉ nghe trên `127.0.0.1`. Để vào từ máy khác, cài [Tailscale](https://tailscale.com/download) trên cả hai máy, rồi chạy trên VM:
 
@@ -76,6 +77,21 @@ Ngoài Selkies, có thể mở chính desktop đó bằng noVNC tại `https://.
 - Đổi `SELKIES_PORT` thì chạy lại `./vnc.sh`.
 - `/vnc` co hình cho vừa cửa sổ. Trong cài đặt của noVNC, đừng chọn **Remote Resizing**: nó đổi luôn kích thước màn hình bên Selkies.
 
+## KDE Plasma
+
+Plasma đẹp và tuỳ chỉnh được nhiều hơn XFCE, nhưng tốn thêm khoảng 1 GB RAM. VM không có GPU nên mọi hiệu ứng đều do CPU vẽ, vì vậy nên dùng VM từ 4 GB RAM trở lên.
+
+```bash
+./install.sh --desktop plasma            # chuyển sang Plasma
+systemctl --user restart skylite         # đóng mọi ứng dụng đang mở, rồi mở Plasma
+./theme.sh                               # Breeze tối (--light: sáng)
+./install.sh --desktop xfce              # quay về XFCE, rồi restart như trên
+```
+
+- Khoá màn hình tự động và trình đánh chỉ mục file (Baloo) được tắt sẵn: trang đăng nhập trên trình duyệt đã bảo vệ desktop, còn Baloo làm CPU bận liên tục.
+- Cửa sổ Claude Remote Control mở bằng Konsole. noVNC dùng được như với XFCE.
+- Cài theme thêm thì vào **System Settings → Appearance → Global Theme → Get New**.
+
 ## Giao diện đẹp hơn
 
 Chạy khi desktop đang bật, bằng cùng user đã cài:
@@ -83,8 +99,10 @@ Chạy khi desktop đang bật, bằng cùng user đã cài:
 ```bash
 ./theme.sh           # tối
 ./theme.sh --light   # sáng
-./theme.sh --reset   # về mặc định của XFCE
+./theme.sh --reset   # về mặc định của desktop
 ```
+
+Dùng được cho cả XFCE và KDE Plasma; script tự nhận desktop đang chạy.
 
 ## Chrome, Claude Code, Docker
 

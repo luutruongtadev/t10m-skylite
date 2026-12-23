@@ -5,11 +5,12 @@
 # and prints the link.
 #
 #   curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh
-#   sudo bash bootstrap.sh [--user NAME] [--allow IP]... [--public]
+#   sudo bash bootstrap.sh [--user NAME] [--allow IP]... [--public] [--desktop plasma]
 #                          [--no-theme] [--no-apps] [--no-claude] [--no-vnc] [--no-https]
 #
 #   --allow IP   only this address may open the desktop (default: the one you SSH from)
 #   --public     any address may; only the desktop password protects it
+#   --desktop    xfce (default, lighter) or plasma (KDE Plasma, needs about 1 GB more RAM)
 #
 # Safe to run again: what is already done is kept.
 set -euo pipefail
@@ -21,19 +22,20 @@ SUDOERS_TMP=/etc/sudoers.d/90-skylite-setup
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
 
-user=dev theme=1 apps=1 claude=1 vnc=1 https=1 public=0 allowed=()
+user=dev desktop= theme=1 apps=1 claude=1 vnc=1 https=1 public=0 allowed=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --user) [ $# -ge 2 ] || die "--user cần tên user."; user="$2"; shift 2 ;;
     --allow) [ $# -ge 2 ] || die "--allow cần một IP."; allowed+=("$2"); shift 2 ;;
     --public) public=1; shift ;;
+    --desktop) [ $# -ge 2 ] || die "--desktop cần xfce hoặc plasma."; desktop="$2"; shift 2 ;;
     --no-theme) theme=0; shift ;;
     --no-apps) apps=0; shift ;;
     --no-claude) claude=0; shift ;;
     --no-vnc) vnc=0; shift ;;
     --no-https) https=0; shift ;;
     --theme|--apps|--claude) shift ;;  # on by default now; kept for old commands
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) die "Không hiểu tùy chọn: $1" ;;
   esac
 done
@@ -43,6 +45,7 @@ done
 [[ "$user" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "Tên user không hợp lệ: $user"
 [ "$user" != root ] || die "Desktop không chạy bằng root. Chọn tên khác với --user."
 [ "$public" = 0 ] || [ ${#allowed[@]} -eq 0 ] || die "--public không đi kèm --allow."
+case "$desktop" in ""|xfce|plasma) ;; *) die "Desktop không hỗ trợ: $desktop. Chọn xfce hoặc plasma." ;; esac
 . /etc/os-release
 [ "${ID:-}" = ubuntu ] || [ "${ID_LIKE:-}" = debian ] || [ "${ID:-}" = debian ] || die "Chỉ hỗ trợ Ubuntu/Debian."
 [ -d /run/systemd/system ] || die "Máy này không chạy systemd."
@@ -118,7 +121,7 @@ if [ ! -s "$home/.config/selkies/password" ]; then
   chown "$user:" "$home/.config/selkies/password"
   unset pw pw2
 fi
-(cd "$dir" && as_user ./install.sh) </dev/null
+(cd "$dir" && as_user ./install.sh ${desktop:+--desktop "$desktop"}) </dev/null
 [ "$theme" = 0 ] || (cd "$dir" && as_user ./theme.sh) </dev/null || echo "Không đổi được giao diện, bỏ qua."
 if [ "$apps" = 1 ]; then
   say "Cài Chrome, Claude Code, Docker"

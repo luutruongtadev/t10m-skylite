@@ -13,11 +13,12 @@ die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -ne 0 ] || die "Chạy bằng user đã cài desktop, không dùng root hay sudo."
 
 runner="$HOME/.local/bin/skylite-claude-rc"
+window="$HOME/.local/bin/skylite-claude-rc-window"
 autostart="$HOME/.config/autostart/skylite-claude-rc.desktop"
 session=claude
 
 if [ "${1:-}" = --off ]; then
-  rm -f "$autostart" "$runner"
+  rm -f "$autostart" "$runner" "$window"
   tmux kill-session -t "$session" 2>/dev/null || true
   echo "Đã tắt. Desktop khởi động lần sau sẽ không mở Claude nữa."
   exit 0
@@ -67,21 +68,31 @@ done
 EOF
 chmod +x "$runner"
 
+# Opens the window in the desktop's own terminal, XFCE or KDE Plasma.
+cat > "$window" <<EOF
+#!/bin/sh
+if [ "\$XDG_CURRENT_DESKTOP" = KDE ] && command -v konsole >/dev/null; then
+  exec konsole -p tabtitle="Claude Remote Control" -e tmux new-session -A -s $session $(printf '%q' "$runner")
+fi
+exec xfce4-terminal --title "Claude Remote Control" -x tmux new-session -A -s $session $(printf '%q' "$runner")
+EOF
+chmod +x "$window"
+
 cat > "$autostart" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Claude Remote Control
-Exec=xfce4-terminal --title "Claude Remote Control" -x tmux new-session -A -s $session $runner
+Exec=$window
 EOF
 
 # Start it now in the running desktop, whose display a shell over SSH does not know.
 if tmux has-session -t "$session" 2>/dev/null; then
   echo "Đang chạy rồi. Xem: tmux attach -t $session"
-elif pid="$(pgrep -o -u "$(id -u)" -x xfce4-session)"; then
+elif pid="$(pgrep -o -u "$(id -u)" -x xfce4-session || pgrep -o -u "$(id -u)" -x plasmashell)"; then
   while IFS= read -r -d '' var; do
-    case "$var" in DISPLAY=*|XAUTHORITY=*|DBUS_*|XDG_*) export "${var?}" ;; esac
+    case "$var" in DISPLAY=*|XAUTHORITY=*|DBUS_*|XDG_*|QT_*|KDE_*) export "${var?}" ;; esac
   done < "/proc/$pid/environ"
-  setsid xfce4-terminal --title "Claude Remote Control" -x tmux new-session -A -s "$session" "$runner" >/dev/null 2>&1 < /dev/null &
+  setsid "$window" >/dev/null 2>&1 < /dev/null &
   echo "Đã mở cửa sổ \"Claude Remote Control\" trên desktop."
 else
   echo "Desktop chưa chạy. Cửa sổ sẽ tự mở khi desktop khởi động."

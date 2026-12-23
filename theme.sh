@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Makes the Skylite XFCE desktop look better. Applies live, without closing apps.
+# Makes the Skylite desktop look better, XFCE or KDE Plasma. Applies live, without
+# closing apps.
 #   ./theme.sh            dark
 #   ./theme.sh --light    light
-#   ./theme.sh --reset    back to the XFCE defaults
+#   ./theme.sh --reset    back to the desktop's defaults
 set -euo pipefail
 
 die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
@@ -12,11 +13,39 @@ case "$mode" in --dark|--light|--reset) ;; *) die "Dùng: ./theme.sh [--dark|--l
 [ "$(id -u)" -ne 0 ] || die "Chạy bằng user đã cài desktop, không dùng root hay sudo."
 
 # The desktop has a session bus of its own, which a shell over SSH does not know.
+desktop=xfce
 pid="$(pgrep -o -u "$(id -u)" -x xfce4-session || true)"
+if [ -z "$pid" ] && pid="$(pgrep -o -u "$(id -u)" -x plasmashell)"; then desktop=plasma; fi
 [ -n "$pid" ] || die "Desktop chưa chạy. Kiểm tra: systemctl --user status skylite"
 while IFS= read -r -d '' var; do
-  case "$var" in DISPLAY=*|XAUTHORITY=*|DBUS_*|XDG_*) export "${var?}" ;; esac
+  case "$var" in DISPLAY=*|XAUTHORITY=*|DBUS_*|XDG_*|QT_*|KDE_*) export "${var?}" ;; esac
 done < "/proc/$pid/environ"
+
+if [ "$desktop" = plasma ]; then
+  case "$mode" in
+    --dark) look=org.kde.breezedark.desktop ;;
+    *) look=org.kde.breeze.desktop ;;
+  esac
+  if command -v plasma-apply-lookandfeel >/dev/null; then
+    plasma-apply-lookandfeel -a "$look" >/dev/null
+  else
+    lookandfeeltool -a "$look"
+  fi
+  if [ "$mode" != --reset ]; then
+    # The stock task bar pins Discover, which is not installed, as a blank icon.
+    dbus-send --session --print-reply=literal --dest=org.kde.plasmashell /PlasmaShell \
+      org.kde.PlasmaShell.evaluateScript string:'
+        panels().forEach(function (panel) {
+          panel.widgets("org.kde.plasma.icontasks").forEach(function (tasks) {
+            tasks.currentConfigGroup = ["General"];
+            tasks.writeConfig("launchers", ["applications:org.kde.konsole.desktop",
+              "preferred://filemanager", "preferred://browser", "applications:systemsettings.desktop"]);
+          });
+        });' >/dev/null
+  fi
+  echo "Xong. Ứng dụng đang mở có thể cần mở lại để nhận giao diện mới."
+  exit 0
+fi
 
 gtk_pkg=orchis-gtk-theme cursor_pkg=bibata-cursor-theme mono_pkg=fonts-jetbrains-mono
 if [ "$mode" != --reset ]; then
