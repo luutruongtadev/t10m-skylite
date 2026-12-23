@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Sets up Skylite on a fresh Ubuntu VM in one go, run as root: creates the user,
 # installs the desktop and its theme, Chrome, Claude Code with Remote Control at
-# startup and Docker, serves the desktop over HTTPS and prints the link.
+# startup and Docker, serves the desktop over HTTPS (Selkies, and noVNC at /vnc)
+# and prints the link.
 #
 #   curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh
 #   sudo bash bootstrap.sh [--user NAME] [--allow IP]... [--public]
-#                          [--no-theme] [--no-apps] [--no-claude] [--no-https]
+#                          [--no-theme] [--no-apps] [--no-claude] [--no-vnc] [--no-https]
 #
 #   --allow IP   only this address may open the desktop (default: the one you SSH from)
 #   --public     any address may; only the desktop password protects it
@@ -20,7 +21,7 @@ SUDOERS_TMP=/etc/sudoers.d/90-skylite-setup
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
 
-user=dev theme=1 apps=1 claude=1 https=1 public=0 allowed=()
+user=dev theme=1 apps=1 claude=1 vnc=1 https=1 public=0 allowed=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --user) [ $# -ge 2 ] || die "--user cần tên user."; user="$2"; shift 2 ;;
@@ -29,9 +30,10 @@ while [ $# -gt 0 ]; do
     --no-theme) theme=0; shift ;;
     --no-apps) apps=0; shift ;;
     --no-claude) claude=0; shift ;;
+    --no-vnc) vnc=0; shift ;;
     --no-https) https=0; shift ;;
     --theme|--apps|--claude) shift ;;  # on by default now; kept for old commands
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) die "Không hiểu tùy chọn: $1" ;;
   esac
 done
@@ -127,6 +129,12 @@ if [ "$claude" = 1 ]; then
   { [ "$apps" = 1 ] || (cd "$dir" && as_user ./apps.sh claude); } </dev/null &&
     (cd "$dir" && as_user ./claude-rc.sh) </dev/null ||
     echo "Chưa bật được Claude Remote Control. Chạy lại sau: cd ~/t10m-skylite && ./claude-rc.sh"
+fi
+
+# noVNC is reached only through the HTTPS link, which checks the password for it.
+if [ "$vnc" = 1 ] && [ "$https" = 1 ]; then
+  say "noVNC cùng desktop"
+  (cd "$dir" && as_user ./vnc.sh) </dev/null || echo "Chưa bật được noVNC. Chạy lại sau: cd ~/t10m-skylite && ./vnc.sh"
 fi
 
 if [ "$https" = 0 ]; then

@@ -8,6 +8,8 @@
 set -euo pipefail
 
 CADDYFILE=/etc/caddy/Caddyfile
+# Extra routes for the same site, such as /vnc/ from vnc.sh. They may hold secrets.
+INCLUDE_DIR=/etc/caddy/skylite.d
 MARKER="# Managed by skylite expose.sh"
 # Exists while Caddy is being installed by this script but not configured yet.
 PENDING=/etc/caddy/.skylite-pending
@@ -101,8 +103,8 @@ fi
 say "Cấu hình"
 filter=
 if [ "$public" = 0 ]; then
-  filter="	@denied not remote_ip ${allowed[*]}
-	respond @denied \"IP {http.request.remote.host} is not allowed.\" 403"
+  filter="		@denied not remote_ip ${allowed[*]}
+		respond @denied \"IP {http.request.remote.host} is not allowed.\" 403"
 fi
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
@@ -116,11 +118,18 @@ $MARKER
 
 $domain {
 	bind $local_ip
+	# In a route, the address check runs first, whatever the routes added below.
+	route {
 $filter
-	reverse_proxy 127.0.0.1:$port
+		import $INCLUDE_DIR/*.caddy
+		reverse_proxy 127.0.0.1:$port
+	}
 }
 CADDY
-caddy validate --adapter caddyfile --config "$tmp" >/dev/null 2>&1 || die "Cấu hình Caddy không hợp lệ."
+sudo install -d -m 750 "$INCLUDE_DIR"
+sudo chgrp -R caddy "$INCLUDE_DIR"
+# Run as root: the routes in $INCLUDE_DIR are readable by Caddy only.
+sudo caddy validate --adapter caddyfile --config "$tmp" >/dev/null 2>&1 || die "Cấu hình Caddy không hợp lệ."
 sudo install -m 644 "$tmp" "$CADDYFILE"
 if sudo test -e "$PENDING"; then
   sudo systemctl unmask --quiet caddy
@@ -144,6 +153,7 @@ if [ -z "$ready" ]; then
   die "Chưa lấy được chứng chỉ. Mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy lại. Log: sudo journalctl -u caddy -n 50"
 fi
 say "Xong: https://$domain"
+! sudo test -e "$INCLUDE_DIR/vnc.caddy" || echo "noVNC (cùng desktop): https://$domain/vnc"
 if [ "$public" = 1 ]; then
   echo "Mọi IP đều mở được trang đăng nhập. Chặn lại: ./expose.sh <IP của bạn>"
 else

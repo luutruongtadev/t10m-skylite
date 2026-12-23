@@ -1,0 +1,11 @@
+[Unit]
+Description=Skylite: noVNC in the browser, for the Selkies desktop
+After=skylite-vnc.service
+
+[Service]
+ExecStart=%h/.local/share/skylite/skylite-novnc 6080 %h/.config/skylite/vnc-secret /usr/share/novnc
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -4,7 +4,7 @@ Dùng VM Ubuntu như máy làm việc ngay trong trình duyệt, dựa trên [Se
 
 ## Cài nhanh trên VM mới
 
-Một lệnh cài hết: tạo user, cài desktop và giao diện, Chrome, Claude Code (tự chạy Remote Control mỗi khi bật máy), Docker, bật HTTPS và in ra link. SSH vào VM bằng `root`, mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy:
+Một lệnh cài hết: tạo user, cài desktop và giao diện, Chrome, Claude Code (tự chạy Remote Control mỗi khi bật máy), Docker, noVNC, bật HTTPS và in ra link. SSH vào VM bằng `root`, mở cổng TCP 80 và 443 trong tường lửa của nhà cung cấp, rồi chạy:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/luutruongtadev/t10m-skylite/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh
@@ -17,7 +17,7 @@ Script hỏi mật khẩu cho user `dev` và mật khẩu đăng nhập desktop.
 | `--public` | Mọi IP mở được link; chỉ còn mật khẩu desktop bảo vệ |
 | `--allow IP` | Chỉ IP này mở được link (lặp lại để thêm IP) |
 | `--user NAME` | Đổi tên user (mặc định `dev`) |
-| `--no-theme`, `--no-apps`, `--no-claude` | Bỏ giao diện / Chrome, Claude Code, Docker / Claude tự chạy |
+| `--no-theme`, `--no-apps`, `--no-claude`, `--no-vnc` | Bỏ giao diện / Chrome, Claude Code, Docker / Claude tự chạy / noVNC |
 | `--no-https` | Không mở ra ngoài, chỉ vào qua SSH |
 
 Chạy lại bao nhiêu lần cũng được. Xong thì vào desktop, trong cửa sổ "Claude Remote Control" đăng nhập Claude một lần (xem mục [Claude Code tự chạy](#claude-code-tự-chạy-với-remote-control)).
@@ -61,6 +61,21 @@ Với `--public`, ai cũng tới được trang đăng nhập và chỉ còn m�
 | Không chặn IP nào (điện thoại, 4G) | `./expose.sh --public` |
 | Tắt | `./expose.sh --off` |
 
+## noVNC: cùng desktop, xem bằng VNC
+
+Ngoài Selkies, có thể mở chính desktop đó bằng noVNC tại `https://...sslip.io/vnc`. Cửa sổ đang mở ở Selkies cũng hiện ở noVNC, vì hai bên cùng xem một màn hình. noVNC nhẹ CPU hơn và chữ nét hơn, nhưng giật hơn khi cuộn trang hay xem video, và không có âm thanh.
+
+```bash
+./vnc.sh         # bật
+./vnc.sh --off   # tắt
+```
+
+- Dùng chung danh sách IP của `expose.sh` và chung user, mật khẩu desktop. Đổi mật khẩu desktop thì noVNC đổi theo, không cần chạy lại gì.
+- Chỉ vào được qua link HTTPS của `expose.sh`. Bên trong VM, x11vnc không mở cổng TCP nào; noVNC nghe trên `127.0.0.1:6080` và chỉ nhận yêu cầu mang khoá bí mật do Caddy thêm vào (khoá nằm ở `~/.config/skylite/vnc-secret`).
+- noVNC đi theo desktop: khởi động lại `skylite` thì noVNC tự nối lại sau vài giây.
+- Đổi `SELKIES_PORT` thì chạy lại `./vnc.sh`.
+- `/vnc` co hình cho vừa cửa sổ. Trong cài đặt của noVNC, đừng chọn **Remote Resizing**: nó đổi luôn kích thước màn hình bên Selkies.
+
 ## Giao diện đẹp hơn
 
 Chạy khi desktop đang bật, bằng cùng user đã cài:
@@ -102,6 +117,7 @@ Claude Code không có hướng dẫn chính thức để chạy Remote Control 
 |---|---|
 | Trạng thái | `systemctl --user status skylite` |
 | Xem log | `journalctl --user -u skylite -f` |
+| Log của noVNC | `journalctl --user -u skylite-vnc -u skylite-novnc -f` |
 | Khởi động lại (**đóng mọi ứng dụng đang mở**) | `systemctl --user restart skylite` |
 | Đổi mật khẩu | Sửa `~/.config/selkies/password`, rồi khởi động lại |
 | Đổi cổng, chất lượng hình | Sửa `~/.config/skylite/env`, rồi khởi động lại |
@@ -143,6 +159,7 @@ Chạy trên máy: vào `portal/`, chép `.env.example` thành `.env.local`, đi
 ## Gỡ
 
 ```bash
+./vnc.sh --off
 systemctl --user disable --now skylite
 rm -r ~/.config/systemd/user/skylite.service ~/.config/skylite ~/.config/selkies ~/.local/share/skylite
 sudo tailscale serve reset   # xóa mọi cấu hình serve trên máy

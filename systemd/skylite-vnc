@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Shares the desktop Selkies streams through x11vnc, on a Unix socket only noVNC uses.
+set -u
+
+sock="${XDG_RUNTIME_DIR:?}/skylite-vnc.sock"
+
+# Selkies starts its own X server in a fresh directory each time, so read where it
+# is from the environment of the Selkies process that talks to it.
+find_display() {
+  local pid env display auth
+  for pid in $(pgrep -u "$(id -u)" -x selkies); do
+    env="$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null)" || continue
+    display="$(sed -n 's/^DISPLAY=//p' <<<"$env")"
+    auth="$(sed -n 's/^XAUTHORITY=//p' <<<"$env")"
+    if [ -n "$display" ] && [ -n "$auth" ] && [ -e "$auth" ]; then
+      printf '%s\n%s\n' "$display" "$auth"
+      return 0
+    fi
+  done
+  return 1
+}
+
+found=
+for _ in $(seq 60); do
+  found="$(find_display)" && break
+  sleep 1
+done
+[ -n "$found" ] || { echo "Không thấy màn hình của Selkies. Desktop có đang chạy không?" >&2; exit 1; }
+{ read -r display; read -r auth; } <<<"$found"
+
+rm -f "$sock"
+# -rfbport 0: no TCP port at all. -xrandr: follow the size the Selkies page sets.
+exec x11vnc -display "$display" -auth "$auth" -unixsock "$sock" -rfbport 0 \
+  -forever -shared -nopw -xrandr -quiet

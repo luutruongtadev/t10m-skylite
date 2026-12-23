@@ -1,0 +1,29 @@
+#!/usr/bin/python3 -I
+"""Serves noVNC on 127.0.0.1 and connects it to x11vnc's socket.
+
+Every request must carry a secret that only Caddy adds, after checking the
+desktop password, so other programs on the VM cannot reach the desktop here.
+The secret is read from a file instead of the command line, which any user on
+the VM can read.
+"""
+import os
+import sys
+
+from websockify.websocketproxy import websockify_init
+
+port, secret_file, web_root = sys.argv[1:4]
+with open(secret_file) as f:
+    secret = f.read().strip()
+if not secret:
+    sys.exit(f"{secret_file} is empty")
+
+sys.argv = [
+    "websockify",
+    "--web", web_root,
+    "--web-auth",
+    "--auth-plugin", "BasicHTTPAuth",
+    "--auth-source", "skylite:" + secret,
+    "--unix-target", os.path.join(os.environ["XDG_RUNTIME_DIR"], "skylite-vnc.sock"),
+    "127.0.0.1:" + port,
+]
+websockify_init()

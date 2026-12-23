@@ -1,0 +1,14 @@
+[Unit]
+Description=Skylite: x11vnc on the Selkies desktop, for noVNC
+After=skylite.service
+# Restarted and stopped with the desktop, whose X server it attaches to.
+PartOf=skylite.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/share/skylite/skylite-vnc
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=skylite.service
