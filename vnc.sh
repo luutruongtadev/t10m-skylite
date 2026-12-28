@@ -114,6 +114,7 @@ if ! sudo grep -qF "import $INCLUDE_DIR/" "$CADDYFILE"; then
 else
   reload_caddy
 fi
-domain="$(sudo sed -n 's/^\([0-9-]*\.sslip\.io\) {$/\1/p' "$CADDYFILE" | head -n 1)"
+# An older expose.sh wrote no link line, only the site's own name.
+domain="$(sudo sed -n -e 's|^# Link: https://||p' -e 's/^\([0-9-]*\.sslip\.io\) {$/\1/p' "$CADDYFILE" | head -n 1)"
 say "Xong: https://$domain/vnc"
 echo "Đăng nhập bằng user $(id -un) và mật khẩu desktop, như với Selkies."

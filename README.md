@@ -62,6 +62,19 @@ Với `--public`, ai cũng tới được trang đăng nhập và chỉ còn m�
 | Không chặn IP nào (điện thoại, 4G) | `./expose.sh --public` |
 | Tắt | `./expose.sh --off` |
 
+### VM trên Upwind Cloud
+
+IP công khai của Upwind dùng chung cho nhiều máy, nên link `sslip.io` không tới được VM. Trên Upwind, mở cổng 80 kiểu **HTTP** ra Internet, rồi chạy với tên miền của cổng đó:
+
+```bash
+./expose.sh --upwind ten-cua-ban.upwind.run <IP của bạn>
+```
+
+- Link là `https://ten-cua-ban.upwind.run`; `/vnc` và `/edit` cũng nằm ở đó. Upwind lo HTTPS, không cần mở cổng 443.
+- Xem IP của bạn tại https://api.ipify.org. Chạy lại lệnh trên (kể cả `--upwind`) khi IP đổi. Thay IP bằng `--public` để không chặn IP nào.
+- Cần Caddy 2.8 trở lên để đọc đúng IP thật phía sau proxy; script tự nâng cấp từ kho chính thức của Caddy nếu máy có bản cũ.
+- Bị chặn mà trang báo một IP lạ hoặc IP nội bộ (như `10.x`) thì proxy không chuyển IP thật của bạn tới VM, nên không lọc theo IP được.
+
 ## noVNC: cùng desktop, xem bằng VNC
 
 Ngoài Selkies, có thể mở chính desktop đó bằng noVNC tại `https://...sslip.io/vnc`. Cửa sổ đang mở ở Selkies cũng hiện ở noVNC, vì hai bên cùng xem một màn hình. noVNC nhẹ CPU hơn và chữ nét hơn, nhưng giật hơn khi cuộn trang hay xem video, và không có âm thanh.
