@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Builds the read-only file viewer of the /view skill.
+"""Builds the page of the /view skill, and applies the edits made on it.
 
   view.py list [DIR]                         git projects in DIR (default: here, or ~/work)
   view.py build TARGET [--exclude PATH]...   one HTML page for a project, folder or file
   view.py link ROOT URL                      remember the artifact of a project
+  view.py apply ROOT EDITS                   write the page's saved edits into the files
 
 The page leaves this machine, so files that usually hold secrets are left out, and
 nothing is written when the rest still contains something that looks like one.
@@ -16,6 +17,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import zlib
 from datetime import datetime
 from pathlib import Path
 
@@ -50,6 +53,9 @@ SECRET_TEXT = [
         r"(?i)(password|passwd|secret|token|api_?key|access_?key|private_?key)[\"']?\s*[:=]\s*"
         r"[\"']?(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Za-z])[A-Za-z0-9+/_-]{20,}={0,2}[\"']?\s*[,;]?\s*$")),
 ]
+
+# Only the artifact's owner reads and writes the edits, whoever it is shared with.
+CAPABILITIES = {"db": {"rules": [{"path": "", "read": "owner", "write": "owner"}]}, "ui": {"claims": "all"}}
 
 
 def fail(text, code=1):
@@ -125,6 +131,28 @@ def sections(patch):
     return out
 
 
+def newline(text):
+    """The file's line ending, or None when it mixes them and an editor could not keep them."""
+    rest = text.replace("\r\n", "")
+    if "\r" in rest or ("\r\n" in text and "\n" in rest):
+        return None
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def editing(full):
+    """What the page needs to edit a file: its hash and line ending, or why it cannot."""
+    data = full.read_bytes()
+    try:
+        eol = newline(data.decode("utf8"))
+    except UnicodeDecodeError:
+        return {"locked": "encoding"}
+    if eol is None:
+        return {"locked": "newlines"}
+    if not os.access(full, os.W_OK):
+        return {"locked": "permission"}
+    return {"base": hashlib.sha256(data).hexdigest(), "crlf": eol == "\r\n"}
+
+
 class Page:
     def __init__(self, root, exclude):
         self.root, self.exclude = root, exclude
@@ -181,7 +209,10 @@ class Page:
                 continue
             if text:
                 self.scan("file", text, path)
-            out.append({"id": self.ident("f-", path), "path": path, "size": size, "text": text, "why": why})
+            entry = {"id": self.ident("f-", path), "path": path, "size": size, "text": text, "why": why}
+            if text is not None:
+                entry |= editing(full)
+            out.append(entry)
         return out
 
     def patch(self, where, text, prefix):
@@ -273,22 +304,22 @@ def cmd_build(args):
         print(json.dumps({"error": "possible secrets, no page written", "found": page.found[:50]}, indent=1))
         sys.exit(3)
 
-    data = {"name": target.name, "branch": branch, "git": is_git, "built": datetime.now().astimezone().isoformat("T", "minutes"),
+    data = {"key": hashlib.sha256(str(target).encode()).hexdigest()[:16], "name": target.name, "branch": branch, "git": is_git, "built": datetime.now().astimezone().isoformat("T", "minutes"),
             "files": files, "changes": changes, "commits": commits}
     html = (ASSETS / "page.html").read_text()
     title = target.name if single else f"{target.name} files"
     safe = re.sub(r"[&<>\"]", "-", title)
     # "<" is escaped so that no file can end the script element it is stored in.
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-    parts = {"%TITLE%": safe, "%HLJS%": (ASSETS / "highlight.min.js").read_text(), "%DATA%": blob}
-    html = re.sub("%(TITLE|HLJS|DATA)%", lambda m: parts[m.group(0)], html)
+    parts = {"%TITLE%": safe, "%EDITOR%": (ASSETS / "editor.min.js").read_text(), "%DATA%": blob}
+    html = re.sub("%(TITLE|EDITOR|DATA)%", lambda m: parts[m.group(0)], html)
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
     key = hashlib.sha256(str(target).encode()).hexdigest()[:8]
     out = STATE / f"{re.sub(r'[^A-Za-z0-9._-]+', '-', target.name)}-{key}.html"
     out.touch(mode=0o600)
     out.write_text(html)
     print(json.dumps({"page": str(out), "title": safe, "root": str(target), "url": load_links().get(str(target)),
-                      "files": len(files), "uncommitted": len(changes), "commits": len(commits),
+                      "capabilities": CAPABILITIES, "files": len(files), "uncommitted": len(changes), "commits": len(commits),
                       "hidden": sorted(page.hidden)}, ensure_ascii=False, indent=1))
 
 
@@ -301,10 +332,114 @@ def cmd_link(args):
     (STATE / "links.json").write_text(json.dumps(links, indent=1))
 
 
+def read_edits(text):
+    """Finds drafts and requests in whatever wrapping they came: JSON, or JSON lines among other text."""
+    try:
+        values = [json.loads(text)]
+    except ValueError:
+        values = []
+        for line in text.splitlines():
+            if line.lstrip().startswith(("{", "[")):
+                try:
+                    values.append(json.loads(line))
+                except ValueError:
+                    fail("The edits are cut off or damaged. Read them again.")
+    drafts, asks = [], []
+
+    def walk(value, record):
+        if isinstance(value, list):
+            for v in value:
+                walk(v, record)
+        elif isinstance(value, dict):
+            if "version" in value or "data" in value:
+                record = {k: value.get(k) for k in ("id", "version")}
+            if isinstance(value.get("hunks"), list) and "base" in value:
+                drafts.append((value, record))
+            elif isinstance(value.get("ask"), str):
+                asks.append((value, record))
+            else:
+                for v in value.values():
+                    walk(v, record)
+
+    walk(values, {})
+    return drafts, asks
+
+
+def patched(text, hunks):
+    """The text with the hunks applied, or None when it is not the text they were made from."""
+    lines = text.split("\n")
+    for h in sorted(hunks, key=lambda h: h["at"], reverse=True):
+        start = h["at"] - 1
+        if start < 0 or lines[start:start + len(h["old"])] != h["old"]:
+            return None
+        lines[start:start + len(h["old"])] = h["new"]
+    return "\n".join(lines)
+
+
+def apply_draft(root, only, draft):
+    """Returns (what happened, detail)."""
+    path = draft.get("path")
+    if not isinstance(path, str) or (only and path != only):
+        return "refused", "not a file of this page"
+    full = root / path
+    # The path comes from the page's store: keep it to plain files of the project.
+    if full.is_symlink() or full.resolve() != full or not full.is_relative_to(root) or ".git" in Path(path).parts:
+        return "refused", "not a plain file of the project"
+    if is_secret(path):
+        return "refused", "usually holds secrets"
+    if not full.is_file():
+        return "conflict", "the file is gone"
+    data = full.read_bytes()
+    if zlib.crc32(data) == draft.get("result"):
+        return "already", ""
+    if hashlib.sha256(data).hexdigest() != draft["base"]:
+        return "conflict", "the file changed on this machine after the page was made"
+    text = data.decode("utf8")
+    eol = newline(text)
+    try:
+        result = patched(text.replace("\r\n", "\n"), draft["hunks"])
+    except (KeyError, TypeError):
+        result = None
+    new = None if result is None else result.replace("\n", eol).encode("utf8")
+    if new is None or zlib.crc32(new) != draft.get("result"):
+        return "damaged", "the edit does not match its checksum: read it again"
+    # Written beside the file and moved over it, so that it is never half written.
+    fd, tmp = tempfile.mkstemp(dir=full.parent, prefix=".view-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(new)
+        os.chmod(tmp, full.stat().st_mode & 0o7777)
+        os.replace(tmp, full)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    return "applied", ""
+
+
+def cmd_apply(args):
+    target = find_target(args.root)
+    root, only = (target.parent, target.name) if target.is_file() else (target, None)
+    text = sys.stdin.read() if args.edits == "-" else Path(args.edits).read_text()
+    drafts, asks = read_edits(text)
+    out = {"drafts": [], "asks": []}
+    for draft, record in drafts:
+        what, why = apply_draft(root, only, draft)
+        row = {"path": draft.get("path"), "result": what, **record}
+        if why:
+            row["why"] = why
+        if what == "conflict":
+            row["hunks"] = draft["hunks"]
+        out["drafts"].append(row)
+    for ask, record in asks:
+        out["asks"].append({k: ask.get(k) for k in ("path", "from", "to", "quote", "ask")} | record)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 sub = parser.add_subparsers(required=True)
 p = sub.add_parser("list"); p.add_argument("dir", nargs="?"); p.set_defaults(run=cmd_list)
 p = sub.add_parser("build"); p.add_argument("target"); p.add_argument("--exclude", action="append", default=[]); p.set_defaults(run=cmd_build)
 p = sub.add_parser("link"); p.add_argument("root"); p.add_argument("url"); p.set_defaults(run=cmd_link)
+p = sub.add_parser("apply"); p.add_argument("root"); p.add_argument("edits"); p.set_defaults(run=cmd_apply)
 args = parser.parse_args()
 args.run(args)

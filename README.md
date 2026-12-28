@@ -150,9 +150,9 @@ Mỗi lúc chỉ dùng một cách: chạy `./claude-rc.sh --service` thì bỏ 
 
 Claude Code không có hướng dẫn chính thức để chạy Remote Control như một dịch vụ, nên cả hai cách đều tự dựng: chạy trong tmux và lặp lại khi thoát.
 
-## Xem file từ Claude web và mobile
+## Xem và sửa file từ Claude web và mobile
 
-Skill `/view` tạo một trang chỉ xem (artifact riêng tư trên claude.ai) gồm cây thư mục, nội dung file, thay đổi chưa commit và 5 commit gần nhất. Cài một lần cho mọi dự án:
+Skill `/view` tạo một trang riêng tư trên claude.ai (artifact), dùng tốt trên điện thoại: cây thư mục, tìm kiếm, trình soạn thảo có hàng phím cho code, thay đổi chưa commit và 5 commit gần nhất. Cài một lần cho mọi dự án:
 
 ```bash
 ./skills.sh         # cài hoặc cập nhật
@@ -165,9 +165,13 @@ Skill `/view` tạo một trang chỉ xem (artifact riêng tư trên claude.ai) 
 | `/view t10m-skylite` | Trang của dự án đó; gõ lại để cập nhật trên cùng link |
 | `/view ~/.config/skylite` | Trang của một thư mục bất kỳ |
 | `/view ~/.bashrc` | Trang của đúng một file, kể cả file nằm ngay trong `~/` |
+| `/view apply t10m-skylite` | Ghi các bản sửa đã lưu trên trang vào file thật, và làm các yêu cầu đã ghi |
 
+- Bấm **Lưu** trên trang chỉ giữ bản sửa trong kho riêng của trang. File trên VM chỉ đổi khi bạn nhắn `apply`. Nếu file trên VM đã đổi trong lúc đó, Claude dừng và hỏi.
+- **Hỏi**: chọn vài dòng rồi ghi yêu cầu; Claude làm cùng lúc với `apply`.
+- Chưa tạo, xoá hay đổi tên file được từ trang; hãy nhờ Claude.
 - Nội dung file được tải lên claude.ai. File thường chứa bí mật (`.env`, khoá SSH, thông tin đăng nhập...) bị bỏ qua, và nếu phần còn lại có chuỗi giống khoá hay token thì không tạo trang. Bộ lọc này không bắt được mọi trường hợp.
-- `~/work` không cần là git repo; chỉ từng dự án bên trong mới cần, để có tab thay đổi. Không mở được cả thư mục home. File tự sinh, file nhị phân và file trên 300 KB chỉ hiện tên.
+- `~/work` không cần là git repo; chỉ từng dự án bên trong mới cần, để thấy thay đổi và commit. Không mở được cả thư mục home. File tự sinh, file nhị phân và file trên 300 KB chỉ hiện tên.
 - Cần đăng nhập Claude Code bằng tài khoản claude.ai; API key không tạo được artifact.
 
 ## Vận hành

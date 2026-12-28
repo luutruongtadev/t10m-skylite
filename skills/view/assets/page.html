@@ -1,163 +1,400 @@
 <!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8">
 <title>%TITLE%</title>
-<meta name="claude:search" content="Read-only file browser for one code project. Browse the folder tree, open a file with syntax colours and line numbers, search names and contents, and read uncommitted changes and recent commits. Code panel beside a stone sidebar; on a phone the list and the file are separate screens. Also: code viewer, repo explorer, diff viewer.">
+<meta name="claude:search" content="Light code editor for one project, made for a phone. Browse the folder tree, search names and contents, edit files with syntax colours and a row of code keys, review the edits as a diff, and leave requests for Claude on chosen lines. Saved edits wait here until Claude applies them. Also shows uncommitted changes and recent commits. Also: mobile code editor, repo explorer, diff viewer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
-:root{color-scheme:light dark;--side:light-dark(#e7e4df,#1f1c19);--bg:light-dark(#fff,#151311);--ink:light-dark(#171513,#eeeae4);--mute:light-dark(#625c54,#a8a097);--line:light-dark(#cfcac2,#38332e);--hit:light-dark(#d8d3cb,#332e29);--red:light-dark(#b5301a,#ff8a70);--add:light-dark(#dff3e2,#12311c);--del:light-dark(#fbe1dc,#3f1a14);--str:light-dark(#17693b,#8fd3a0);--num:light-dark(#8a4b00,#f0b46a);--fn:light-dark(#1f4fb0,#93b8ff)}
+:root{color-scheme:light dark;--editor:light-dark(#fff,#1f1f1f);--side:light-dark(#f8f8f8,#181818);--line:light-dark(#e5e5e5,#2b2b2b);--text:light-dark(#3b3b3b,#ccc);--strong:light-dark(#1f1f1f,#fff);--mute:light-dark(#616161,#9d9d9d);--gutter:light-dark(#6e7681,#8a8f96);--hover:light-dark(#0000000d,#ffffff12);--pick:light-dark(#d6e6f5,#04395e);--input:light-dark(#fff,#313131);--input-line:light-dark(#cecece,#3c3c3c);--blue:light-dark(#005fb8,#0078d4);--focus:light-dark(#005fb8,#3794ff);--active:light-dark(#ececec,#2c2c2c);--sel:light-dark(#add6ff,#264f78);--match:light-dark(#add6ff80,#add6ff26);--bracket:light-dark(#0064001a,#0064004d);--caret:light-dark(#000,#aeafad);--mod:light-dark(#895503,#e2c08d);--new:light-dark(#3d7343,#73c991);--gone:light-dark(#ad0707,#f0918f);--add:light-dark(#9bb95533,#9bb95530);--del:light-dark(#ff000026,#ff00002e);--mark:light-dark(#ea5c0055,#ea5c0070);--warn:light-dark(#fff4ce,#3f3517);--guide:light-dark(#d9d9d9,#383838);
+--c-comment:light-dark(#008000,#6a9955);--c-key:light-dark(#0000ff,#569cd6);--c-flow:light-dark(#af00db,#c586c0);--c-str:light-dark(#a31515,#ce9178);--c-re:light-dark(#811f3f,#d16969);--c-num:light-dark(#098658,#b5cea8);--c-fn:light-dark(#795e26,#dcdcaa);--c-type:light-dark(#267f99,#4ec9b0);--c-var:light-dark(#001080,#9cdcfe);
+--mono:"JetBrains Mono",Menlo,Consolas,ui-monospace,monospace;--size:14px;--row:26px;--tap:32px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+@media(pointer:coarse){:root{--row:40px;--tap:42px}}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);overflow:hidden}
-button,input{font:inherit;color:inherit}
-button{cursor:pointer;background:none;border:0;text-align:start}
-:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
-aside{background:var(--side);display:flex;flex-direction:column;height:100%;min-height:0}
-aside header{padding:18px 16px 12px}
-h1{font-size:24px;line-height:1.15;margin:0}
-header p{overflow-wrap:anywhere;margin:4px 0 14px;font-size:13px;color:var(--mute)}
-#q{width:100%;height:44px;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
-.tabs{display:flex;gap:20px;padding:0 16px;border-bottom:1px solid var(--line)}
-.tabs button{min-height:44px;padding:0;color:var(--mute);border-bottom:3px solid transparent}
-.tabs [aria-selected=true]{color:var(--ink);font-weight:600;border-color:var(--red)}
-#list{overflow:auto;flex:1;padding:8px 0 32px}
-#list button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 16px;overflow-wrap:anywhere}
-#list button:not([aria-current=true]):hover{background:var(--hit)}
-#list [aria-current=true]{background:var(--ink);color:var(--side)}
-#list [aria-current=true] small{color:inherit}
-#list small{color:var(--mute);font-size:13px}
-#list .dir{font-weight:600}
-.dir svg{flex:none;transition:transform .12s}.dir[aria-expanded=true] svg{transform:rotate(90deg)}
-#list .new{margin-inline-start:auto;flex:none;color:var(--red)}
-#list .two{display:block}.two small{display:block}
-.two code{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.note{padding:12px 16px;color:var(--mute);margin:0}
-main{display:flex;flex-direction:column;height:100%;min-height:0}
-.bar{display:flex;align-items:center;gap:4px 12px;padding:8px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-h2{font-size:17px;line-height:1.35;margin:0;overflow-wrap:anywhere}
-.bar div{flex:1 1 180px}.bar small{color:var(--mute);font-size:13px}
-.bar button{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;font-size:14px}
-.bar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-#back{display:none}
-#code{overflow:auto;flex:1;padding:10px 0 40px;font:13px/1.65 "JetBrains Mono",ui-monospace,monospace;tab-size:4;font-variant-ligatures:none}
-.rows{min-width:100%;width:max-content}
-.l{display:flex}
-.l i{flex:none;width:52px;padding-inline-end:14px;text-align:end;font-style:normal;color:var(--mute);user-select:none;-webkit-user-select:none}
-.l span.t{white-space:pre;padding-inline-end:16px;flex:1}
-.wrap .rows{width:auto}.wrap .t{white-space:pre-wrap!important;overflow-wrap:anywhere}
-.l.at{background:var(--hit)}.l.add{background:var(--add)}.l.del{background:var(--del)}
-.l.hunk{color:var(--fn);background:var(--side)}
-.fh{font:600 15px/1.4 "Be Vietnam Pro",system-ui,sans-serif;margin:0;padding:22px 16px 8px;overflow-wrap:anywhere}
-.fh:first-child{padding-top:8px}
-.hljs-comment,.hljs-quote{color:var(--mute)}.hljs-keyword,.hljs-built_in,.hljs-section,.hljs-selector-tag,.hljs-meta{color:var(--red)}.hljs-string,.hljs-regexp,.hljs-code{color:var(--str)}.hljs-number,.hljs-literal,.hljs-variable,.hljs-symbol{color:var(--num)}.hljs-title,.hljs-attr,.hljs-attribute,.hljs-name,.hljs-link,.hljs-type,.hljs-selector-class{color:var(--fn)}.hljs-strong,.hljs-section{font-weight:600}
-@media(max-width:640px){body{grid-template-columns:minmax(0,1fr)}body[data-view=list] main,body[data-view=file] aside{display:none}#back{display:block}.l i{width:42px;padding-inline-end:10px}.bar{padding:8px 12px}.bar div{flex:1 0 100%;order:1}}
-@media(prefers-reduced-motion:reduce){.dir svg{transition:none}}
-[hidden]{display:none!important}
+body{margin:0;background:var(--editor);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;grid-template:minmax(0,1fr) auto/48px minmax(220px,300px) minmax(0,1fr);overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:start;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:1px solid var(--focus);outline-offset:-1px}
+svg{flex:none;display:block}
+nav{grid-area:1/1;background:var(--side);border-inline-end:1px solid var(--line);display:flex;flex-direction:column}
+nav button{position:relative;height:48px;display:grid;place-items:center;color:var(--mute);border-inline-start:2px solid transparent}
+nav button span{display:none}
+nav button:hover,nav [aria-current=true]{color:var(--strong)}nav [aria-current=true]{border-color:var(--blue)}
+nav b{position:absolute;right:6px;bottom:7px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--blue);color:#fff;font:600 11px/17px system-ui,sans-serif;text-align:center}
+aside{grid-area:1/2;background:var(--side);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.top{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 8px 0 18px}.top h1{flex:1;font-size:13px;font-weight:400;margin:0;color:var(--text)}
+.top claude-comment,.top claude-share{--claude-background:transparent;--claude-color:var(--text);--claude-height:28px;--claude-radius:4px}
+#proj{display:block;margin:0;padding:4px 18px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stamp{margin:0;padding:8px 18px;font-size:13px;color:var(--mute);border-top:1px solid var(--line);overflow-wrap:anywhere}
+#q{margin:2px 12px 8px;height:var(--tap);padding:0 8px;background:var(--input);border:1px solid var(--input-line);border-radius:4px}
+@media(pointer:coarse){#q,textarea{font-size:16px}}
+#list{overflow:auto;flex:1;padding-bottom:24px;overscroll-behavior:contain}
+.r{position:relative;display:flex;align-items:center;gap:6px;width:100%;min-height:var(--row);padding:2px 14px 2px 18px}
+.r:hover{background:var(--hover)}.r[aria-current=true]{background:var(--pick);color:var(--strong)}
+.r .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r .g{position:absolute;inset-block:0;left:24px;background:repeating-linear-gradient(to right,var(--guide) 0 1px,transparent 1px 14px)}
+.r .tag{margin-inline-start:auto;flex:none;font-size:13px;font-weight:600}
+.M,.M .n{color:var(--mod)}.U,.U .n{color:var(--new)}.D .n{color:var(--gone);text-decoration:line-through}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--focus)}
+.dir svg{width:16px}.dir[aria-expanded=true] svg{transform:rotate(90deg)}
+.ico{flex:none;width:18px;font:700 11px/1 var(--mono);letter-spacing:-.5px;text-align:center}
+.r small{color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r[aria-current=true] small{color:inherit}
+.r .pill{margin-inline-start:auto;flex:none;min-width:20px;padding:0 6px;border-radius:10px;background:var(--hover);font-size:12px;text-align:center}
+.hit{padding-inline-start:42px}.hit code{font:13px/1.4 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}mark{background:var(--mark);color:inherit}
+.two{padding-block:6px}.two>span:last-child{display:grid}.two .n{white-space:normal;overflow-wrap:anywhere}
+#list h2{font-size:13px;font-weight:700;margin:0;padding:12px 18px 4px}
+.item{display:flex;align-items:center}.item .r{flex:1}.x{flex:none;width:var(--tap);height:var(--tap);display:grid;place-items:center;border-radius:4px;color:var(--mute)}.x:hover{background:var(--hover);color:var(--strong)}
+.note{padding:6px 18px;color:var(--mute);margin:0}
+.send{margin:4px 14px 6px;display:grid;gap:8px}.send p{margin:0}.send code{display:block;padding:8px 10px;background:var(--input);border:1px solid var(--input-line);border-radius:4px;font:13px/1.4 var(--mono);overflow-wrap:anywhere}
+.go{min-height:var(--tap);padding:0 14px;border-radius:4px;background:var(--blue);color:#fff;font-weight:500;text-align:center}.go:hover:not(:disabled){filter:brightness(1.12)}
+.alt{min-height:var(--tap);padding:0 12px;border-radius:4px;border:1px solid var(--input-line);background:var(--input)}
+main{grid-area:1/3;display:flex;flex-direction:column;min-height:0}
+#tabs{display:flex;background:var(--side);overflow-x:auto;scrollbar-width:none;flex:none;box-shadow:inset 0 -1px var(--line)}
+.tab{flex:none;display:flex;align-items:center;height:38px;max-width:240px;border-inline-end:1px solid var(--line);border-top:2px solid transparent;color:var(--mute)}
+.tab.on{background:var(--editor);color:var(--strong);border-top-color:var(--blue)}
+.tab>button:first-child{display:flex;align-items:center;gap:6px;height:100%;padding-inline-start:10px}
+.tab .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tab .x{width:30px;height:30px;margin-inline-end:3px}
+.bar{display:flex;align-items:center;gap:2px;min-height:var(--tap);padding:0 8px 0 16px;flex:none}
+#name{flex:1;margin:0;font-size:13px;font-weight:400;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.i{flex:none;width:var(--tap);height:var(--tap);display:grid;place-items:center;border-radius:5px}.i:hover:not(:disabled){background:var(--hover)}.i[aria-pressed=true]{background:var(--pick);color:var(--strong)}
+#save{flex:none;min-height:28px;height:calc(var(--tap) - 8px);margin-inline-start:6px;font-size:13px}
+#warn{padding:10px 14px;background:var(--warn);display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:none}#warn p{margin:0;flex:1 1 220px}
+#edit,#diff{flex:1;min-height:0}
+#diff{overflow:auto;padding:4px 0 40px;font:var(--size)/1.55 var(--mono);font-variant-ligatures:none;tab-size:4}
+.l{display:flex}.l i{flex:none;width:46px;padding-inline-end:12px;text-align:end;font-style:normal;color:var(--gutter);user-select:none;-webkit-user-select:none}
+.l span{white-space:pre-wrap;overflow-wrap:anywhere;padding-inline-end:12px;flex:1}
+.l.add{background:var(--add)}.l.del{background:var(--del)}.l.hunk{color:var(--mute);background:var(--side);border-block:1px solid var(--line)}
+.fh{font:600 14px/1.4 system-ui,sans-serif;margin:0;padding:18px 16px 8px;color:var(--strong);overflow-wrap:anywhere}.fh:first-child{padding-top:8px}
+#keys{display:none;flex:none;gap:4px;padding:4px 6px;background:var(--side);border-block:1px solid var(--line);overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}
+#keys button{flex:none;min-width:40px;height:40px;padding:0 8px;border-radius:5px;background:var(--input);text-align:center;font:500 16px/1 var(--mono);user-select:none;-webkit-user-select:none}
+footer{grid-area:2/1/3/4;display:flex;background:var(--side);border-top:1px solid var(--line);font-size:13px;min-height:24px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+footer>*{flex:none;display:flex;align-items:center;gap:5px;padding:0 9px}footer button:hover{background:var(--hover)}
+#branch{background:var(--blue);color:#fff}#meta{flex:1 0 auto}
+@media(pointer:coarse){footer{min-height:34px}}
+dialog{width:min(600px,100%);max-width:none;margin:60px auto auto;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--side);color:var(--text);box-shadow:0 8px 32px #0006}dialog::backdrop{background:#0006}
+dialog h2{margin:0;font-size:15px;color:var(--strong)}dialog p{margin:2px 0 8px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+dialog pre{margin:0 0 8px;padding:8px 10px;max-height:20vh;overflow:auto;background:var(--editor);border:1px solid var(--line);border-radius:4px;font:13px/1.5 var(--mono)}
+textarea{display:block;width:100%;min-height:84px;padding:8px 10px;background:var(--input);border:1px solid var(--input-line);border-radius:4px;resize:vertical}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+#say{position:fixed;right:14px;bottom:40px;width:max-content;max-width:min(92vw,420px);padding:10px 14px;background:var(--side);color:var(--strong);border:1px solid var(--line);border-inline-start:3px solid var(--blue);border-radius:4px;box-shadow:0 4px 18px #0005;z-index:9}
+@media(max-width:700px){
+ body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}
+ aside{grid-area:1/1;border:0}main{grid-area:1/1}footer{grid-area:2/1}
+ nav{grid-area:3/1;flex-direction:row;border:0;border-top:1px solid var(--line)}
+ nav button{flex:1;height:52px;align-content:center;gap:1px;border:0;border-top:2px solid transparent}nav button span{display:block;font-size:12px;line-height:1.2}
+ nav b{right:calc(50% - 26px);bottom:auto;top:3px}
+ body[data-view=panel] main,body[data-view=panel] footer,body[data-view=file] aside{display:none}
+ body[data-view=file] nav [aria-current=true]{color:var(--mute);border-color:transparent}
+ .top{padding-inline-end:12px;min-height:46px}.top h1{font-size:16px;font-weight:600;color:var(--strong)}.bar{padding:0 6px 0 14px}
+ #say{left:50%;right:auto;transform:translateX(-50%);bottom:100px}dialog{margin:auto auto 0;border-radius:12px 12px 0 0}
+}
+@media(pointer:coarse){body[data-typing] #keys{display:flex}body[data-typing] nav,body[data-typing] #tabs{display:none}body[data-typing] footer{display:none}
+ body[data-typing][data-keys=top] #keys{order:-1}body[data-typing][data-keys=top] .bar{order:-2}}
 </style></head>
-<body data-view="list">
-<aside><header><h1 id="proj"></h1><p id="stamp">Chỉ xem</p>
-<input id="q" type="search" placeholder="Tìm tên file hoặc nội dung" aria-label="Tìm tên file hoặc nội dung" autocomplete="off" autocapitalize="off" spellcheck="false"></header>
-<div class="tabs" role="tablist"><button role="tab" id="tab-files" aria-selected="true">File</button><button role="tab" id="tab-changes" aria-selected="false">Chưa commit</button><button role="tab" id="tab-commits" aria-selected="false">Commit</button></div>
-<div id="list"><p class="note">Đang tải danh sách file…</p></div></aside>
-<main><div class="bar"><button id="back">Danh sách</button><div><h2 id="name">Chọn một file</h2><small id="meta"></small></div><button id="wrap" aria-pressed="true">Xuống dòng</button><button id="copy">Sao chép</button></div>
-<div id="code" class="wrap" tabindex="0" aria-label="Nội dung"></div></main>
-<script>%HLJS%</script>
+<body data-view="panel">
+<nav aria-label="Chính"><button data-tab="files" title="File"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 3h7l4 4v10H9z"/><path d="M16 3v4h4M9 7H4v14h11v-4"/></svg><span>File</span></button><button data-tab="find" title="Tìm kiếm"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="10" r="6"/><path d="M9.7 14.3 4 20"/></svg><span>Tìm</span></button><button data-tab="changes" id="tab-changes" title="Thay đổi"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="5" r="2.2"/><circle cx="7" cy="19" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 7.2v9.6M17 10.2c0 4-10 2.500-10 6.600"/></svg><span>Thay đổi</span><b id="badge" hidden></b></button><button id="ask" title="Hỏi Claude về đoạn đang chọn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4z"/></svg><span>Hỏi</span></button></nav>
+<aside><div class="top"><h1 id="panel"></h1><claude-comment></claude-comment><claude-share></claude-share></div>
+<input id="q" type="search" placeholder="Tên file hoặc nội dung" aria-label="Tìm tên file hoặc nội dung" autocomplete="off" autocapitalize="off" spellcheck="false" hidden>
+<strong id="proj"></strong><div id="list"></div><p id="stamp"></p></aside>
+<main><div id="tabs"></div>
+<div class="bar"><h2 id="name"></h2><button class="i" id="show-diff" aria-pressed="false" title="Xem bản sửa" aria-label="Xem bản sửa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 5h16v14H4zM6.500 12h3M14.500 12h3M16 10.500v3"/></svg></button><button class="i" id="undo-all" title="Bỏ bản sửa" aria-label="Bỏ bản sửa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H8"/></svg></button><button class="i" id="copy" title="Sao chép" aria-label="Sao chép"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 8h11v12H8zM15 8V4H5v12h3"/></svg></button><button id="save" class="go" disabled>Lưu</button></div>
+<div id="warn" role="alert" hidden><p id="warn-text"></p><button class="alt" id="merge">Ghép vào bản mới</button><button class="alt" id="drop">Bỏ bản sửa</button></div>
+<div id="edit"></div><div id="diff" tabindex="0" aria-label="Thay đổi" hidden></div>
+<div id="keys" role="toolbar" aria-label="Phím soạn mã"></div></main>
+<footer><span id="branch"></span><span id="meta"></span><span id="pos"></span><button id="wrap" title="Bật hoặc tắt xuống dòng"></button><button id="size" title="Đổi cỡ chữ"></button><span id="kind"></span></footer>
+<dialog id="ask-box" aria-labelledby="ask-title"><h2 id="ask-title">Hỏi Claude</h2><p id="ask-where"></p><pre id="ask-quote"></pre>
+<textarea id="ask-text" aria-label="Yêu cầu" placeholder="Ví dụ: tách đoạn này thành hàm riêng"></textarea><div class="acts"><button class="alt" id="ask-no">Hủy</button><button class="go" id="ask-yes">Lưu yêu cầu</button></div></dialog>
+<div id="say" role="status" hidden></div>
+<script>%EDITOR%</script>
 <script type="application/json" id="data">%DATA%</script>
 <script>
 {
 const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const D=JSON.parse($('data').textContent), {files,changes,commits}=D;
+const D=JSON.parse($('data').textContent), {files,changes,commits}=D, byPath=new Map(files.map(f=>[f.path,f]));
 const WHY={generated:'File tự sinh nên không được nhúng vào trang này.',large:'File quá lớn nên không được nhúng vào trang này.',binary:'File nhị phân nên không xem được ở đây.'};
-let tab='files',cur='',open=new Set(),jump=0,copyText='';
-const EXT={ts:'typescript',tsx:'typescript',mts:'typescript',js:'javascript',jsx:'javascript',mjs:'javascript',cjs:'javascript',json:'json',css:'css',scss:'scss',less:'less',md:'markdown',mdx:'markdown',html:'xml',xml:'xml',svg:'xml',vue:'xml',py:'python',sh:'bash',bash:'bash',yml:'yaml',yaml:'yaml',toml:'ini',ini:'ini',conf:'ini',service:'ini',timer:'ini',example:'ini',go:'go',rs:'rust',java:'java',kt:'kotlin',swift:'swift',rb:'ruby',php:'php',c:'c',h:'c',cpp:'cpp',cs:'csharp',sql:'sql',lua:'lua',graphql:'graphql'};
-const lang=f=>{const n=f.path.split('/').pop(),m=f.text.match(/^#!.*\b(python|bash|sh|node)/);return m?{python:'python',node:'javascript'}[m[1]]||'bash':n==='Makefile'?'makefile':n.includes('.')?EXT[n.split('.').pop().toLowerCase()]:''};
-const arrow='<svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M2 1l6 5-6 5z" fill="currentColor"/></svg>';
-const day=d=>new Date(d).toLocaleDateString('vi-VN');
+const LOCK={encoding:'không phải UTF-8',newlines:'lẫn nhiều kiểu xuống dòng',permission:'không có quyền ghi'};
+const day=d=>new Date(d).toLocaleDateString('vi-VN'), CMD=`/view apply ${D.name}`;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('view:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('view:'+k,JSON.stringify(v))}catch{}}};
+for(const f of files)if(f.crlf)f.text=f.text.replace(/\r\n/g,'\n');
 
+// An edit is kept as line hunks against the file it was made on, with a checksum of the result.
+// "local" is what was typed here and not saved yet; "saved" is in the artifact's store.
+let db=null,dbOn=false,local=store.get(D.key+':local',{}),saved={},asks=[],localAsks=store.get(D.key+':asks',[]);
+let tab='files',cur=null,mode='',open=new Set(),states=new Map(),jump=0,timer=0,saving=new Set(),copyText='';
+
+const table=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?n>>>1^0xedb88320:n>>>1;return n>>>0});
+const crc=s=>{let c=~0;for(const b of new TextEncoder().encode(s))c=table[(c^b)&255]^c>>>8;return ~c>>>0};
+const result=(f,t)=>crc(f.crlf?t.replace(/\n/g,'\r\n'):t);
+function hunks(a,b){
+  const A=a.split('\n'),B=b.split('\n'),out=[];
+  let s=0,e=0;while(s<A.length&&s<B.length&&A[s]===B[s])s++;
+  while(e<A.length-s&&e<B.length-s&&A[A.length-1-e]===B[B.length-1-e])e++;
+  const n=A.length-s-e,m=B.length-s-e;
+  const push=(i,i2,j,j2)=>{if(i<i2||j<j2)out.push({at:i+1,old:A.slice(i,i2),new:B.slice(j,j2),pre:A.slice(Math.max(0,i-2),i),post:A.slice(i2,i2+2)})};
+  if(!n||!m||n*m>4e6){push(s,s+n,s,s+m);return out}
+  const w=m+1,L=new Uint16Array((n+1)*w);
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i*w+j]=A[s+i]===B[s+j]?L[(i+1)*w+j+1]+1:Math.max(L[(i+1)*w+j],L[i*w+j+1]);
+  let i=0,j=0;
+  while(i<n||j<m){const i0=i,j0=j;
+    while((i<n||j<m)&&!(i<n&&j<m&&A[s+i]===B[s+j]))if(j>=m||i<n&&L[(i+1)*w+j]>=L[i*w+j+1])i++;else j++;
+    push(s+i0,s+i,s+j0,s+j);
+    while(i<n&&j<m&&A[s+i]===B[s+j]){i++;j++}}
+  return out;
+}
+function patch(text,hs){const a=text.split('\n');for(const h of [...hs].reverse()){const i=h.at-1;if(h.old.some((l,k)=>a[i+k]!==l))return null;a.splice(i,h.old.length,...h.new)}return a.join('\n')}
+// Finds each hunk again in a file that has changed, by its own lines and two around them.
+function merge(text,hs){
+  const a=text.split('\n'),moved=[];
+  for(const h of hs){const want=[...h.pre,...h.old,...h.post],at=[];
+    if(!want.some(l=>l.trim()))return null;
+    for(let i=0;i<=a.length-want.length;i++)if(want.every((l,k)=>a[i+k]===l))at.push(i);
+    if(at.length!==1)return null;
+    moved.push({...h,at:at[0]+h.pre.length+1})}
+  moved.sort((x,y)=>x.at-y.at);
+  for(let i=1;i<moved.length;i++)if(moved[i-1].at+moved[i-1].old.length>moved[i].at)return null;
+  return patch(text,moved);
+}
+const draft=p=>local[p]??saved[p]?.d;
+const stale=p=>{const d=draft(p),f=byPath.get(p);return !!d&&(!f||d.base!==f.base&&d.result!==result(f,f.text??''))};
+const textOf=f=>{const d=draft(f.path);return d&&d.base===f.base?patch(f.text,d.hunks)??f.text:f.text};
+const make=(f,t)=>({path:f.path,base:f.base,result:result(f,t),hunks:hunks(f.text,t),at:Date.now()});
+const count=(d,k)=>d.hunks.reduce((n,h)=>n+h[k].length,0);
+const keep=()=>{store.set(D.key+':local',local);store.set(D.key+':asks',localAsks)};
+// Edits that already reached the file need no more care.
+function settle(){for(const p in local){const f=byPath.get(p);if(f?.base&&local[p].base!==f.base&&local[p].result===result(f,f.text))delete local[p]}keep()}
+function flush(){
+  if(!timer)return;clearTimeout(timer);timer=0;
+  const f=cur;if(!f?.base||mode!=='file'||stale(f.path))return;
+  const t=ed.text();
+  if(t===f.text&&!saved[f.path])delete local[f.path];
+  else{const d=make(f,t);if(saved[f.path]?.d.result===d.result&&saved[f.path].d.base===d.base)delete local[f.path];else local[f.path]=d}
+  keep();
+}
+const say=(t,ms=2600)=>{$('say').textContent=t;$('say').hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>$('say').hidden=true,ms)};
+const copy=async(t,ok)=>{try{await navigator.clipboard.writeText(t);say(ok)}catch{say('Không chép được trên thiết bị này.')}};
+
+const ed=CM.create($('edit'),{onChange(){clearTimeout(timer);timer=setTimeout(()=>{flush();status();if(tab!=='find')list()},350);$('save').disabled=false},onSave:()=>save(),onMove:()=>place()});
+function place(){const[l,c]=ed.cursor();$('pos').textContent=mode==='file'&&cur?.text!=null?`Dòng ${l}, Cột ${c}`:''}
+
+async function save(){
+  flush();const f=cur;if(!f||mode!=='file'||!local[f.path]||saving.has(f.path))return;
+  if(!db){say(dbOn===null?'Trang chưa nối được kho lưu. Dùng nút Sao chép bản sửa ở tab Thay đổi.':'Đang nối kho lưu, thử lại sau vài giây. Bản sửa vẫn được giữ trên máy này.',4500);return}
+  const p=f.path,d=local[p],ref=db.collection('drafts').doc(saved[p]?.id??`d-${crc(p).toString(16)}-${f.id.slice(2,120)}`);
+  saving.add(p);status();
+  try{
+    if(d.hunks.length)await ref.set(d);else await ref.delete();
+    if(d.hunks.length)saved[p]={id:ref.id,d};else delete saved[p];
+    if(local[p]===d||local[p]?.result===d.result)delete local[p];
+    keep();say(d.hunks.length?'Đã lưu. Nhắn Claude "apply" để ghi vào VM.':'File đã về như bản trên VM.');
+  }catch(e){say(e?.code==='invalid_argument'?'Bản sửa quá lớn để lưu. Dùng nút Sao chép bản sửa ở tab Thay đổi.':'Chưa lưu được. Bản sửa vẫn được giữ trên máy này.',4500)}
+  saving.delete(p);status();list();
+}
+async function discard(p){
+  clearTimeout(timer);timer=0;
+  const s=saved[p];delete local[p];keep();
+  if(s){try{await db.collection('drafts').doc(s.id).delete();delete saved[p]}catch{say('Chưa bỏ được bản đã lưu. Thử lại.');return}}
+  states.delete(p);if(cur?.path===p&&mode==='file')showFile(cur);list();say('Đã bỏ bản sửa.');
+}
+function status(){
+  if(mode!=='file'||!cur)return;
+  const f=cur,p=f.path,d=draft(p),l=!!local[p],n=ed.text().split('\n').length;
+  $('save').hidden=!f.base;$('save').disabled=!l||saving.has(p)||stale(p);$('save').textContent=saving.has(p)?'Đang lưu':'Lưu';
+  $('meta').textContent=f.locked?`Chỉ xem: ${LOCK[f.locked]}`:l?'Chưa lưu':d?'Đã lưu, chờ Claude ghi vào VM':`${n} dòng`;$('kind').textContent=kind(f.path)[2];place();
+  $('show-diff').hidden=$('undo-all').hidden=!d||stale(p);
+}
+function showFile(f){
+  mode='file';cur=f;$('name').textContent=f.path;$('diff').hidden=true;$('edit').hidden=false;$('show-diff').setAttribute('aria-pressed',false);
+  const old=stale(f.path);$('warn').hidden=!old;
+  for(const i of ['wrap','size','copy'])$(i).hidden=f.text===null;$('kind').textContent='';$('pos').textContent='';
+  if(f.text===null){$('edit').hidden=true;$('diff').hidden=false;$('diff').innerHTML=`<p class="note">${WHY[f.why]}</p>`;$('save').hidden=$('show-diff').hidden=$('undo-all').hidden=true;$('meta').textContent=Math.ceil(f.size/1024)+' KB';return}
+  if(old){const can=f.base&&merge(f.text,draft(f.path).hunks)!==null;
+    $('warn-text').textContent='File trên VM đã đổi sau khi bạn sửa. Đang hiện bản trên VM.'+(can?'':' Hai bên sửa cùng chỗ nên không tự ghép được; xem bản sửa của bạn ở tab Thay đổi.');$('merge').hidden=!can;
+    states.delete(f.path)}
+  ed.show(states.get(f.path)??ed.state(f.path,textOf(f),!f.base||old));
+  if(jump)ed.goTo(jump);jump=0;status();
+}
+const rowsOf=hs=>{let out='';for(const h of hs){out+=`<div class="l hunk"><i></i><span>Dòng ${h.at}</span></div>`;h.pre.forEach((l,i)=>out+=row('',h.at-h.pre.length+i,l));h.old.forEach((l,i)=>out+=row('del',h.at+i,l));h.new.forEach(l=>out+=row('add','',l));h.post.forEach((l,i)=>out+=row('',h.at+h.old.length+i,l))}return out};
+const row=(k,n,l)=>`<div class="l ${k}"><i>${n}</i><span>${{add:'+',del:'-'}[k]??' '}${esc(l)}</span></div>`;
+function gitRows(p){
+  let a=0,b=0,body=false,out='';
+  for(const l of p.patch.replace(/\n$/,'').split('\n')){
+    const m=l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/);
+    if(m){body=true;a=+m[1];b=+m[2];out+=`<div class="l hunk"><i></i><span>Dòng ${b}${esc(m[3]?':'+m[3]:'')}</span></div>`;continue}
+    if(!body||l[0]==='\\')continue;
+    const k=l[0]==='+'?'add':l[0]==='-'?'del':'';out+=row(k,k==='del'?a:b,l.slice(1));
+    if(k!=='add')a++;if(k!=='del')b++;
+  }
+  return out||`<p class="note">${WHY[p.why]??'Không có dòng nào để hiện (file trống, nhị phân, hoặc chỉ đổi tên hay quyền).'}</p>`;
+}
+function showDiff(title,info,html,text){
+  mode='diff';cur=null;$('name').textContent=title;$('meta').textContent=info;$('diff').innerHTML=html;$('diff').hidden=false;$('edit').hidden=true;$('warn').hidden=true;$('diff').scrollTop=0;copyText=text;$('pos').textContent=$('kind').textContent='';
+  $('save').hidden=$('show-diff').hidden=$('undo-all').hidden=$('wrap').hidden=true;$('size').hidden=false;$('copy').hidden=!text;
+}
+
+const svg=(p,z=16)=>`<svg width="${z}" height="${z}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`;
+const arrow=svg('M6 3.500 10.500 8 6 12.500'),cross=svg('M4 4l8 8M12 4l-8 8'),fork=svg('M4.500 5v6M4.500 5a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zm0 9a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zm7-7a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zm0 0c0 3-7 1.500-7 4');
+// Mark, colour and name of each kind of file.
+const B='light-dark(#1b6ca8,#519aba)',Y='light-dark(#8a6d00,#cbcb41)',G='light-dark(#4d7a26,#8dc149)',O='light-dark(#b0521c,#e37933)',R='light-dark(#b02a37,#e0626b)',N='light-dark(#5f6b73,#8f9ba3)';
+const KIND={ts:['TS',B,'TypeScript'],tsx:['TS',B,'TypeScript JSX'],js:['JS',Y,'JavaScript'],jsx:['JS',Y,'JavaScript JSX'],mjs:['JS',Y,'JavaScript'],cjs:['JS',Y,'JavaScript'],json:['{}',Y,'JSON'],css:['#',B,'CSS'],scss:['#',R,'SCSS'],html:['<>',O,'HTML'],vue:['V',G,'Vue'],svg:['<>',O,'SVG'],xml:['<>',O,'XML'],md:['M↓',B,'Markdown'],py:['PY',B,'Python'],sh:['$',G,'Shell'],bash:['$',G,'Shell'],yml:['Y',R,'YAML'],yaml:['Y',R,'YAML'],toml:['T',N,'TOML'],go:['GO',B,'Go'],rs:['RS',O,'Rust'],rb:['RB',R,'Ruby'],java:['J',R,'Java'],kt:['K',O,'Kotlin'],swift:['SW',O,'Swift'],php:['P',B,'PHP'],c:['C',B,'C'],h:['H',B,'C'],cpp:['C+',B,'C++'],cs:['C#',G,'C#'],sql:['DB',R,'SQL'],lua:['L',B,'Lua'],service:['⚙',N,'systemd'],timer:['⚙',N,'systemd'],example:['⚙',N,'Cấu hình'],conf:['⚙',N,'Cấu hình'],ini:['⚙',N,'Cấu hình'],gitignore:['G',O,'Git']};
+const kind=p=>{const n=p.split('/').pop(),e=n.split('.').pop().toLowerCase();if(Object.hasOwn(KIND,e)&&n.includes('.'))return KIND[e];const m=byPath.get(p)?.text?.match(/^#!.*\b(python|bash|sh|node)/);return m?KIND[{python:'py',node:'js'}[m[1]]??'sh']:['≡',N,'Văn bản']};
+const icon=p=>{const[k,c]=kind(p);return `<span class="ico" style="color:${c}" aria-hidden="true">${esc(k)}</span>`};
+// Letters as in git: M changed, U new, D deleted.
+const letter=c=>/^deleted file/m.test(c.patch.split('\n@@')[0])?'D':!c.patch.startsWith('diff ')||/^new file/m.test(c.patch.split('\n@@')[0])?'U':'M';
+const LETTER={M:'đã đổi, chưa commit',U:'file mới, chưa commit',D:'đã xoá, chưa commit'};
+const base=p=>p.split('/').pop(),dirOf=p=>p.split('/').slice(0,-1).join('/');
+const at=id=>location.hash.slice(1)===id;
 function tree(){
   const root={d:new Map(),f:[]};
   for(const f of files){let n=root;const a=f.path.split('/');a.pop();for(const x of a){if(!n.d.has(x))n.d.set(x,{d:new Map(),f:[]});n=n.d.get(x)}n.f.push(f)}
-  const dirty=new Set(changes.map(c=>c.path)),fresh=new Set((commits[0]?.files??[]).map(c=>c.path));
+  const git=new Map(changes.map(c=>[c.path,letter(c)]));
+  const pad=k=>`${k?`<span class="g" style="width:${k*14}px"></span>`:''}`;
   const walk=(n,pre,k)=>[...n.d.keys()].sort().map(x=>{const p=pre+x+'/',o=open.has(p);
-    return `<button class="dir" data-dir="${esc(p)}" aria-expanded="${o}" style="padding-left:${16+k*16}px">${arrow}${esc(x)}</button>`+(o?walk(n.d.get(x),p,k+1):'')}).join('')
-   +n.f.map(f=>{const s=dirty.has(f.path)?'chưa commit':fresh.has(f.path)?'mới sửa':'';return `<button data-go="${f.id}" aria-current="${cur===f.id}" style="padding-left:${34+k*16}px"><span>${esc(f.path.split('/').pop())}</span>${s&&`<small class="new">${s}</small>`}</button>`}).join('');
-  return files.length?walk(root,'',0):'<p class="note">Thư mục này không có file nào xem được.</p>';
+    return `<button class="r dir" data-dir="${esc(p)}" aria-expanded="${o}" style="padding-left:${16+k*14}px">${pad(k)}${arrow}<span class="n">${esc(x)}</span></button>`+(o?walk(n.d.get(x),p,k+1):'')}).join('')
+   +n.f.map(f=>{const g=git.get(f.path)??'';return `<button class="r ${g}" data-go="${f.id}" aria-current="${at(f.id)}" style="padding-left:${18+k*14+(k?4:0)}px">${pad(k)}${icon(f.path)}<span class="n">${esc(base(f.path))}</span>${draft(f.path)?`<span class="tag dot" title="${local[f.path]?'Bản sửa chưa lưu':'Bản sửa đã lưu'}"></span>`:g&&`<span class="tag" title="${LETTER[g]}">${g}</span>`}</button>`}).join('');
+  return files.length?walk(root,'',0):'<p class="note">Không có file nào xem được ở đây.</p>';
 }
-function results(q){
-  const s=q.toLowerCase(), names=files.filter(f=>f.path.toLowerCase().includes(s)), hits=[];
-  if(s.length>1)for(const f of files)if(f.text)f.text.split('\n').forEach((t,i)=>{if(t.toLowerCase().includes(s))hits.push([f,i+1,t.trim().slice(0,200)])});
-  if(!names.length&&!hits.length)return '<p class="note">Không thấy file hay dòng nào khớp.</p>';
-  return names.slice(0,100).map(f=>`<button data-go="${f.id}">${esc(f.path)}</button>`).join('')
-   +(hits.length?`<p class="note">${hits.length} dòng khớp${hits.length>100?', hiện 100 dòng đầu':''}</p>`:'')
-   +hits.slice(0,100).map(([f,n,t])=>`<button class="two" data-go="${f.id}" data-line="${n}"><small>${esc(f.path)}, dòng ${n}</small><code>${esc(t)}</code></button>`).join('');
+function find(){
+  const s=$('q').value.trim().toLowerCase();if(!s)return '<p class="note">Gõ tên file, tên hàm hay một đoạn mã.</p>';
+  const names=files.filter(f=>f.path.toLowerCase().includes(s)),hits=[];let n=0;
+  if(s.length>1)for(const f of files)if(f.text){const l=[];textOf(f).split('\n').forEach((t,i)=>{if(t.toLowerCase().includes(s))l.push([i+1,t])});if(l.length){hits.push([f,l]);n+=l.length}}
+  if(!names.length&&!n)return '<p class="note">Không thấy file hay dòng nào khớp.</p>';
+  const show=t=>{let i=t.toLowerCase().indexOf(s);const cut=Math.max(0,i-24,0);t=(cut&&t.slice(0,cut).trim()?'…':'')+t.slice(cut).trimStart();i=t.toLowerCase().indexOf(s);return esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+s.length))+'</mark>'+esc(t.slice(i+s.length,i+160))};
+  const file=(f,end='')=>`<button class="r" data-go="${f.id}">${icon(f.path)}<span class="n">${esc(base(f.path))}</span><small>${esc(dirOf(f.path))}</small>${end}</button>`;
+  let left=200;
+  return (names.length?'<h2>Tên file</h2>'+names.slice(0,50).map(f=>file(f)).join(''):'')
+   +(n?`<h2>${n} dòng khớp trong ${hits.length} file${n>200?', hiện 200 dòng đầu':''}</h2>`+hits.map(([f,l])=>left<=0?'':file(f,`<span class="pill">${l.length}</span>`)+l.slice(0,left).map(([k,t])=>{left--;return `<button class="r hit" data-go="${f.id}" data-line="${k}" title="Dòng ${k}"><code>${show(t)}</code></button>`}).join('')).join(''):'');
+}
+const mine=()=>[...new Set([...Object.keys(saved),...Object.keys(local)])].sort();
+const allAsks=()=>[...asks,...localAsks.map((d,i)=>({id:'local-'+i,d,here:true}))];
+function changed(){
+  const m=mine(),q=allAsks(),unsaved=Object.keys(local).length+localAsks.length,n=m.length+q.length;let out='';
+  if(n){
+    out+=`<div class="send"><p>${unsaved?`${unsaved} mục chưa vào kho lưu. Mở file rồi bấm Lưu, hoặc sao chép để dán vào chat.`:'Nhắn câu này cho Claude trên VM để ghi vào file:'}</p>`
+     +(unsaved?'<button class="go" data-act="copy-edits">Sao chép bản sửa</button>':`<code>${esc(CMD)}</code><button class="go" data-act="copy-cmd">Sao chép lệnh</button>`)+'</div>';
+    if(m.length)out+='<h2>Bạn đã sửa</h2>'+m.map(p=>{const d=draft(p);return `<div class="item"><button class="r two" data-mine="${esc(p)}" aria-current="${at(mineId(p))}">${icon(p)}<span><span class="n">${esc(p)}</span><small>${stale(p)?'File trên VM đã đổi, cần xem lại':`${local[p]?'Chưa lưu':'Đã lưu'}, thêm ${count(d,'new')}, bỏ ${count(d,'old')} dòng`}</small></span></button><button class="x" data-drop="${esc(p)}" title="Bỏ bản sửa" aria-label="Bỏ bản sửa ${esc(p)}">${cross}</button></div>`}).join('');
+    if(q.length)out+='<h2>Yêu cầu cho Claude</h2>'+q.map(a=>`<div class="item"><button class="r two" data-go="${byPath.get(a.d.path)?.id??''}" data-line="${+a.d.from||1}"><span><span class="n">${esc(a.d.ask)}</span><small>${esc(a.d.path)}, dòng ${esc(a.d.from)}${a.d.to>a.d.from?'–'+esc(a.d.to):''}</small></span></button><button class="x" data-unask="${esc(a.id)}" title="Bỏ yêu cầu" aria-label="Bỏ yêu cầu">${cross}</button></div>`).join('');
+  }else out+='<p class="note">Bạn chưa sửa gì. Mở một file và gõ để sửa.</p>';
+  if(D.git){
+    out+='<h2>Chưa commit trên VM</h2>'+(changes.map(c=>{const g=letter(c);return `<button class="r ${g}" data-go="${c.id}" aria-current="${at(c.id)}">${icon(c.path)}<span class="n">${esc(base(c.path))}</span><small>${esc(dirOf(c.path))}</small><span class="tag" title="${LETTER[g]}">${g}</span></button>`}).join('')||'<p class="note">Mọi thay đổi đã được commit.</p>');
+    out+='<h2>Commit gần đây</h2>'+(commits.map(c=>`<button class="r two" data-go="${c.id}" aria-current="${at(c.id)}"><span><span class="n">${esc(c.subject)}</span><small>${esc(c.hash)}, ${day(c.date)}, ${c.files.length} file</small></span></button>`).join('')||'<p class="note">Chưa có commit nào.</p>');
+  }
+  return out;
 }
 function list(){
-  const q=$('q').value.trim();
-  for(const t of ['files','changes','commits'])$('tab-'+t).setAttribute('aria-selected',tab===t);
-  $('list').innerHTML=q?results(q):tab==='files'?tree()
-   :tab==='changes'?changes.map(c=>`<button data-go="${c.id}" aria-current="${cur===c.id}">${esc(c.path)}</button>`).join('')||'<p class="note">Mọi thay đổi đã được commit.</p>'
-   :commits.map(c=>`<button class="two" data-go="${c.id}" aria-current="${cur===c.id}">${esc(c.subject)}<small>${esc(c.hash)}, ${day(c.date)}, ${c.files.length} file</small></button>`).join('')||'<p class="note">Chưa có commit nào.</p>';
+  for(const b of document.querySelectorAll('nav [data-tab]'))b.setAttribute('aria-current',b.dataset.tab===tab);
+  $('q').hidden=tab!=='find';
+  const n=mine().length+allAsks().length;$('badge').textContent=n;$('badge').hidden=!n;$('panel').textContent={files:'File',find:'Tìm kiếm',changes:'Thay đổi'}[tab];$('proj').hidden=tab!=='files';strip();
+  const y=$('list').scrollTop;$('list').innerHTML={files:tree,find,changes:changed}[tab]();$('list').scrollTop=y;
 }
-// Highlighting spans can cross lines, so close and reopen them at each line break.
-function lines(html){
-  const stack=[];
-  return html.split('\n').map(l=>{const pre=stack.join('');for(const m of l.matchAll(/<span[^>]*>|<\/span>/g))m[0][1]==='/'?stack.pop():stack.push(m[0]);return pre+l+'</span>'.repeat(stack.length)});
+// Open files and diffs, as tabs.
+let tabs=store.get(D.key+':tabs',[]);
+const mineId=p=>'mine-'+crc(p).toString(16);
+const label=id=>{const f=files.find(x=>x.id===id);if(f)return[f.path,base(f.path)];const u=changes.find(x=>x.id===id);if(u)return[u.path,base(u.path)+' (VM)'];const c=commits.find(x=>x.id===id);if(c)return['',c.hash];const m=mine().find(p=>mineId(p)===id);return m?[m,base(m)+' (sửa)']:null};
+let shown='';
+function strip(){
+  tabs=tabs.filter(label);store.set(D.key+':tabs',tabs);
+  $('tabs').innerHTML=tabs.map(id=>{const[p,n]=label(id),on=id===shown;return `<div class="tab${on?' on':''}"><button data-go="${id}" aria-current="${on}" title="${esc(p||n)}">${p?icon(p):''}<span class="n">${esc(n)}</span>${local[p]&&id.startsWith('f-')?'<span class="dot" title="Chưa lưu"></span>':''}</button><button class="x" data-close="${id}" aria-label="Đóng ${esc(n)}">${cross}</button></div>`}).join('');
 }
-function showFile(f){
-  $('name').textContent=f.path;copyText=f.text??'';$('copy').hidden=f.text===null;
-  if(f.text===null){$('meta').textContent=Math.ceil(f.size/1024)+' KB';$('code').innerHTML=`<p class="note">${WHY[f.why]}</p>`;return}
-  const src=f.text.replace(/\n$/,''),g=lang(f);let h=esc(src);
-  try{if(g&&src.length<150000&&hljs.getLanguage(g))h=hljs.highlight(src,{language:g}).value}catch{}
-  const ls=lines(h);$('meta').textContent=`${ls.length} dòng, ${(f.size/1024).toFixed(1)} KB`;
-  $('code').innerHTML='<div class="rows">'+ls.map((l,i)=>`<div class="l${i+1===jump?' at':''}"><i>${i+1}</i><span class="t">${l||' '}</span></div>`).join('')+'</div>';
-}
-function showDiff(title,parts,info){
-  let add=0,del=0,out='';
-  for(const p of parts){
-    let a=0,b=0,body=false;
-    if(parts.length>1)out+=`<h3 class="fh">${esc(p.path)}</h3>`;
-    if(!p.patch.includes('\n@@')&&!p.patch.startsWith('@@'))out+=`<p class="note">${WHY[p.why]??'Không có dòng nào thay đổi để hiện (file trống, nhị phân, hoặc chỉ đổi tên hay quyền).'}</p>`;
-    for(const l of p.patch.replace(/\n$/,'').split('\n')){
-      const m=l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/);
-      if(m){body=true;a=+m[1];b=+m[2];out+=`<div class="l hunk"><i></i><span class="t">Từ dòng ${b}${esc(m[3]?':'+m[3]:'')}</span></div>`;continue}
-      if(!body||l[0]==='\\')continue;
-      const k=l[0]==='+'?'add':l[0]==='-'?'del':'';
-      if(k==='add')add++;if(k==='del')del++;
-      out+=`<div class="l ${k}"><i>${k==='del'?a:b}</i><span class="t">${esc(l)||' '}</span></div>`;
-      if(k!=='add')a++;if(k!=='del')b++;
-    }
-  }
-  $('name').textContent=title;copyText=parts.map(p=>p.patch).join('');$('copy').hidden=!copyText;
-  $('meta').textContent=`${info}, thêm ${add} dòng, bỏ ${del} dòng`;
-  $('code').innerHTML='<div class="rows">'+out+'</div>';
-}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go){if(b.dataset.go!==shown)go(b.dataset.go);return}
+  const id=b.dataset.close,i=tabs.indexOf(id);tabs.splice(i,1);
+  if(id!==shown)strip();else if(tabs.length)go(tabs[Math.min(i,tabs.length-1)]);else if(innerWidth<=700||location.hash.length>1)go('files');else route()};
+function leave(){flush();if(mode==='file'&&cur?.base&&!stale(cur.path))states.set(cur.path,ed.view.state)}
 function route(){
-  const h=location.hash.slice(1),by=x=>x.id===h,f=files.find(by),u=changes.find(by),c=commits.find(by);
-  document.body.dataset.view=f||u||c?'file':'list';
-  if(u){tab='changes';cur=h;showDiff(u.path,[u],'Chưa commit')}
-  else if(c){tab='commits';cur=h;showDiff(c.subject,c.files,`${c.hash}, ${day(c.date)}`)}
-  else{
-    const s=f||files.find(x=>/^readme/i.test(x.path))||files[0];
-    if(f)tab='files';
-    if(s){cur=s.id;const a=s.path.split('/');for(let i=1;i<a.length;i++)open.add(a.slice(0,i).join('/')+'/');showFile(s)}
-  }
-  list();
-  const at=$('code').querySelector('.at');at?at.scrollIntoView({block:'center'}):$('code').scrollTop=0;jump=0;
+  leave();
+  const h=location.hash.slice(1),by=x=>x.id===h,f=files.find(by),u=changes.find(by),c=commits.find(by),m=h.startsWith('mine-')&&mine().find(p=>mineId(p)===h);
+  document.body.dataset.view=f||u||c||m?'file':'panel';
+  if(u)showDiff(u.path,'Chưa commit trên VM',gitRows(u),u.patch);
+  else if(c)showDiff(c.subject,`${c.hash}, ${day(c.date)}`,c.files.map(p=>`<h3 class="fh">${esc(p.path)}</h3>`+gitRows(p)).join(''),c.files.map(p=>p.patch).join(''));
+  else if(m)showDiff(m,'Bản sửa của bạn',rowsOf(draft(m).hunks),'');
+  else{const s=f||files.find(x=>x.id===tabs.at(-1))||files.find(x=>/^readme/i.test(x.path))||files[0];
+    if(s){shown=s.id;const a=s.path.split('/');for(let i=1;i<a.length;i++)open.add(a.slice(0,i).join('/')+'/');showFile(s)}
+    else $('save').hidden=true}
+  if(u||c||m)shown=h;if(shown&&!tabs.includes(shown))tabs.push(shown);
+  list();$('tabs').querySelector('.on')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
-$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.dir){const d=b.dataset.dir;open.has(d)?open.delete(d):open.add(d);list();$('list').querySelector(`[data-dir="${CSS.escape(d)}"]`)?.focus();return}
-  jump=+b.dataset.line||0;location.hash==='#'+b.dataset.go?route():location.hash=b.dataset.go};
+const go=(id,line=0)=>{jump=line;at(id)?route():location.hash=id};
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=b.dataset;
+  if(s.dir){open.has(s.dir)?open.delete(s.dir):open.add(s.dir);list();$('list').querySelector(`[data-dir="${CSS.escape(s.dir)}"]`)?.focus()}
+  else if(s.mine){const p=s.mine;go(mineId(p))}
+  else if(s.drop)discard(s.drop);
+  else if(s.unask)unask(s.unask);
+  else if(s.act==='copy-cmd')copy(CMD,'Đã chép. Dán vào chat với Claude.');
+  else if(s.act==='copy-edits'){flush();copy(CMD+'\n\n'+JSON.stringify({drafts:mine().map(draft),asks:allAsks().map(a=>a.d)}),'Đã chép. Dán vào chat với Claude.')}
+  else if(s.go)go(s.go,+s.line||0)};
 $('q').oninput=list;
-for(const t of ['files','changes','commits'])$('tab-'+t).onclick=()=>{tab=t;$('q').value='';list()};
-$('back').onclick=()=>{location.hash='files'};
-$('wrap').onclick=()=>$('wrap').setAttribute('aria-pressed',$('code').classList.toggle('wrap'));
-$('copy').onclick=async()=>{let t='Đã chép';try{await navigator.clipboard.writeText(copyText)}catch{t='Không chép được'}$('copy').textContent=t;setTimeout(()=>$('copy').textContent='Sao chép',1500)};
+for(const b of document.querySelectorAll('nav [data-tab]'))b.onclick=()=>{flush();tab=b.dataset.tab;document.body.dataset.view='panel';if(innerWidth<=700&&location.hash.length>1)history.replaceState(null,'','#files');list();if(tab==='find')$('q').focus()};
+$('save').onclick=save;
+$('drop').onclick=$('undo-all').onclick=()=>discard(cur.path);
+$('merge').onclick=()=>{const f=cur,t=merge(f.text,draft(f.path).hunks);if(t===null)return;local[f.path]=make(f,t);keep();states.delete(f.path);showFile(f);list();say('Đã ghép. Xem lại rồi bấm Lưu.')};
+$('show-diff').onclick=()=>{flush();const on=$('diff').hidden,d=draft(cur.path);if(on&&!d)return;$('diff').hidden=!on;$('edit').hidden=on;$('show-diff').setAttribute('aria-pressed',on);if(on)$('diff').innerHTML=rowsOf(d.hunks)||'<p class="note">Không còn khác bản trên VM.</p>'};
+let wrapped=store.get('wrap',true),size=store.get('size',14);
+const look=()=>{ed.wrap(wrapped);$('wrap').textContent=wrapped?'Xuống dòng: bật':'Xuống dòng: tắt';document.documentElement.style.setProperty('--size',size+'px');$('size').textContent=`Cỡ ${size}`;ed.view.requestMeasure()};
+$('wrap').onclick=()=>{wrapped=!wrapped;store.set('wrap',wrapped);look()};
+$('size').onclick=()=>{size={12:14,14:16,16:18,18:12}[size]??14;store.set('size',size);look()};
+$('copy').onclick=()=>copy(mode==='file'?ed.text():copyText,'Đã chép.');
+
+// Requests for Claude about the chosen lines.
+let picked=null;
+$('ask').onclick=()=>{
+  if(mode!=='file'||cur?.text==null||(innerWidth<=700&&document.body.dataset.view!=='file')){say('Mở một file và chọn đoạn cần hỏi trước.');return}
+  const s=ed.selection();picked={path:cur.path,from:s.from,to:s.to,quote:s.quote.slice(0,2000)};
+  $('ask-where').textContent=`${cur.path}, dòng ${s.from}${s.to>s.from?'–'+s.to:''}`;$('ask-quote').textContent=picked.quote||' ';$('ask-box').showModal();$('ask-text').focus()};
+$('ask-no').onclick=()=>$('ask-box').close();
+$('ask-yes').onclick=async()=>{const t=$('ask-text').value.trim();if(!t){$('ask-text').focus();return}
+  const d={...picked,ask:t,at:Date.now()};$('ask-yes').disabled=true;
+  try{if(!db)throw 0;await db.collection('asks').add(d);say('Đã lưu yêu cầu. Claude làm khi bạn nhắn "apply".')}catch{localAsks.push(d);keep();say('Yêu cầu được giữ trên máy này. Gửi bằng nút Sao chép bản sửa.',4500)}
+  $('ask-yes').disabled=false;$('ask-text').value='';$('ask-box').close();list()};
+async function unask(id){if(id.startsWith('local-')){localAsks.splice(+id.slice(6),1);keep();list();return}
+  try{await db.collection('asks').doc(id).delete();asks=asks.filter(a=>a.id!==id);list()}catch{say('Chưa bỏ được. Thử lại.')}}
+
+// The row of keys a phone keyboard hides. Pressing one must not take the focus.
+const KEYS=[['undo','↶','Hoàn tác'],['redo','↷','Làm lại'],['tab','⇥','Thụt vào'],['untab','⇤','Thụt ra'],['left','←','Sang trái'],['right','→','Sang phải'],...'{}()[]"\'`;:/=<>$-_|&!#*\\'].map(k=>typeof k==='string'?[k,k,k]:k);
+$('keys').innerHTML=KEYS.map(([k,l,n])=>`<button data-key="${esc(k)}" aria-label="${esc(n)}">${esc(l)}</button>`).join('');
+$('keys').onmousedown=e=>e.preventDefault();
+$('keys').onclick=e=>{const b=e.target.closest('button');if(b)ed.key(b.dataset.key)};
+const vv=window.visualViewport,full=()=>vv?vv.height*vv.scale:innerHeight;let tall=full();
+const fit=()=>{const h=full();if(!document.body.dataset.typing)tall=Math.max(h,innerHeight);
+  // With the keyboard up, sit on top of it. Where the page cannot tell, the keys go above the text.
+  document.body.style.height=document.body.dataset.typing&&innerHeight-h>80?h+'px':'';
+  document.body.dataset.keys=tall-h>80?'bottom':'top'};
+vv?.addEventListener('resize',fit);addEventListener('resize',fit);
+$('edit').addEventListener('focusin',()=>{// The keys push the text, so they wait until the tap that opened them is over.
+  setTimeout(()=>{if(cur?.base&&$('edit').contains(document.activeElement)){document.body.dataset.typing=1;setTimeout(fit,350)}},250)});
+$('edit').addEventListener('focusout',()=>setTimeout(()=>{if(!$('edit').contains(document.activeElement)){delete document.body.dataset.typing;fit()}},120));
+
 addEventListener('hashchange',route);
-$('proj').textContent=D.name;
-$('stamp').textContent=`Chỉ xem. ${files.length} file${D.branch?', nhánh '+D.branch:''}, chụp lúc ${new Date(D.built).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'})}`;
-$('tab-changes').textContent=`Chưa commit (${changes.length})`;
-document.querySelector('.tabs').hidden=!D.git;
-route();
+addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+function start(old={}){
+  // What was typed must survive a new version of the page even where nothing can be stored.
+  for(const[p,d]of Object.entries(old.local??{}))if(!local[p]||local[p].at<d.at)local[p]=d;
+  if(old.asks?.length>localAsks.length)localAsks=old.asks;
+  if(old.text)$('ask-text').value=old.text;
+  settle();
+  $('proj').textContent=D.name;
+  $('branch').innerHTML=D.branch?fork+esc(D.branch):esc(D.name);
+  $('stamp').textContent=`${files.length} file, chụp lúc ${new Date(D.built).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'})}`;
+  if(Object.keys(local).length)tab='changes';
+  look();route();
+}
+window.claude?.hot?.snapshot?.(()=>{flush();return{local,asks:localAsks,text:$('ask-text').value}});
+const hot=window.claude?.hot;hot?.ready?hot.ready(start):start(hot?.data??{});
+
+(async()=>{
+  const none=()=>{dbOn=null;db=null;list()};
+  try{db=await window.claude?.use?.('db')??null}catch{}
+  if(!db)return none();
+  dbOn=true;
+  db.collection('drafts').onSnapshot(s=>{
+    const next={};for(const x of s.docs){const d=x.data();if(d&&typeof d.path==='string'&&Array.isArray(d.hunks))next[d.path]={id:x.id,d}}
+    const seen=cur&&mode==='file'?cur.path:null,was=seen&&saved[seen]?.d.result;saved=next;
+    // Another device saved, or Claude cleared, the open file: show that unless there is typing here.
+    if(seen&&!timer&&!local[seen]&&was!==saved[seen]?.d.result&&cur.base&&textOf(cur)!==ed.text()){states.delete(seen);showFile(cur)}
+    for(const p of states.keys())if(p!==seen&&!local[p])states.delete(p);
+    status();list();
+  },none);
+  db.collection('asks').onSnapshot(s=>{asks=s.docs.map(x=>({id:x.id,d:x.data()})).filter(a=>typeof a.d?.ask==='string');list()},()=>{});
+})();
 }
 </script></body></html>
