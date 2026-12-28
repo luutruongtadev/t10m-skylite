@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<title>%TITLE%</title>
+<meta name="claude:search" content="Read-only file browser for one code project. Browse the folder tree, open a file with syntax colours and line numbers, search names and contents, and read uncommitted changes and recent commits. Code panel beside a stone sidebar; on a phone the list and the file are separate screens. Also: code viewer, repo explorer, diff viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--side:light-dark(#e7e4df,#1f1c19);--bg:light-dark(#fff,#151311);--ink:light-dark(#171513,#eeeae4);--mute:light-dark(#625c54,#a8a097);--line:light-dark(#cfcac2,#38332e);--hit:light-dark(#d8d3cb,#332e29);--red:light-dark(#b5301a,#ff8a70);--add:light-dark(#dff3e2,#12311c);--del:light-dark(#fbe1dc,#3f1a14);--str:light-dark(#17693b,#8fd3a0);--num:light-dark(#8a4b00,#f0b46a);--fn:light-dark(#1f4fb0,#93b8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;text-align:start}
+:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
+aside{background:var(--side);display:flex;flex-direction:column;height:100%;min-height:0}
+aside header{padding:18px 16px 12px}
+h1{font-size:24px;line-height:1.15;margin:0}
+header p{overflow-wrap:anywhere;margin:4px 0 14px;font-size:13px;color:var(--mute)}
+#q{width:100%;height:44px;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+.tabs{display:flex;gap:20px;padding:0 16px;border-bottom:1px solid var(--line)}
+.tabs button{min-height:44px;padding:0;color:var(--mute);border-bottom:3px solid transparent}
+.tabs [aria-selected=true]{color:var(--ink);font-weight:600;border-color:var(--red)}
+#list{overflow:auto;flex:1;padding:8px 0 32px}
+#list button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 16px;overflow-wrap:anywhere}
+#list button:not([aria-current=true]):hover{background:var(--hit)}
+#list [aria-current=true]{background:var(--ink);color:var(--side)}
+#list [aria-current=true] small{color:inherit}
+#list small{color:var(--mute);font-size:13px}
+#list .dir{font-weight:600}
+.dir svg{flex:none;transition:transform .12s}.dir[aria-expanded=true] svg{transform:rotate(90deg)}
+#list .new{margin-inline-start:auto;flex:none;color:var(--red)}
+#list .two{display:block}.two small{display:block}
+.two code{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note{padding:12px 16px;color:var(--mute);margin:0}
+main{display:flex;flex-direction:column;height:100%;min-height:0}
+.bar{display:flex;align-items:center;gap:4px 12px;padding:8px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h2{font-size:17px;line-height:1.35;margin:0;overflow-wrap:anywhere}
+.bar div{flex:1 1 180px}.bar small{color:var(--mute);font-size:13px}
+.bar button{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;font-size:14px}
+.bar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#back{display:none}
+#code{overflow:auto;flex:1;padding:10px 0 40px;font:13px/1.65 "JetBrains Mono",ui-monospace,monospace;tab-size:4;font-variant-ligatures:none}
+.rows{min-width:100%;width:max-content}
+.l{display:flex}
+.l i{flex:none;width:52px;padding-inline-end:14px;text-align:end;font-style:normal;color:var(--mute);user-select:none;-webkit-user-select:none}
+.l span.t{white-space:pre;padding-inline-end:16px;flex:1}
+.wrap .rows{width:auto}.wrap .t{white-space:pre-wrap!important;overflow-wrap:anywhere}
+.l.at{background:var(--hit)}.l.add{background:var(--add)}.l.del{background:var(--del)}
+.l.hunk{color:var(--fn);background:var(--side)}
+.fh{font:600 15px/1.4 "Be Vietnam Pro",system-ui,sans-serif;margin:0;padding:22px 16px 8px;overflow-wrap:anywhere}
+.fh:first-child{padding-top:8px}
+.hljs-comment,.hljs-quote{color:var(--mute)}.hljs-keyword,.hljs-built_in,.hljs-section,.hljs-selector-tag,.hljs-meta{color:var(--red)}.hljs-string,.hljs-regexp,.hljs-code{color:var(--str)}.hljs-number,.hljs-literal,.hljs-variable,.hljs-symbol{color:var(--num)}.hljs-title,.hljs-attr,.hljs-attribute,.hljs-name,.hljs-link,.hljs-type,.hljs-selector-class{color:var(--fn)}.hljs-strong,.hljs-section{font-weight:600}
+@media(max-width:640px){body{grid-template-columns:minmax(0,1fr)}body[data-view=list] main,body[data-view=file] aside{display:none}#back{display:block}.l i{width:42px;padding-inline-end:10px}.bar{padding:8px 12px}.bar div{flex:1 0 100%;order:1}}
+@media(prefers-reduced-motion:reduce){.dir svg{transition:none}}
+[hidden]{display:none!important}
+</style></head>
+<body data-view="list">
+<aside><header><h1 id="proj"></h1><p id="stamp">Chỉ xem</p>
+<input id="q" type="search" placeholder="Tìm tên file hoặc nội dung" aria-label="Tìm tên file hoặc nội dung" autocomplete="off" autocapitalize="off" spellcheck="false"></header>
+<div class="tabs" role="tablist"><button role="tab" id="tab-files" aria-selected="true">File</button><button role="tab" id="tab-changes" aria-selected="false">Chưa commit</button><button role="tab" id="tab-commits" aria-selected="false">Commit</button></div>
+<div id="list"><p class="note">Đang tải danh sách file…</p></div></aside>
+<main><div class="bar"><button id="back">Danh sách</button><div><h2 id="name">Chọn một file</h2><small id="meta"></small></div><button id="wrap" aria-pressed="true">Xuống dòng</button><button id="copy">Sao chép</button></div>
+<div id="code" class="wrap" tabindex="0" aria-label="Nội dung"></div></main>
+<script>%HLJS%</script>
+<script type="application/json" id="data">%DATA%</script>
+<script>
+{
+const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const D=JSON.parse($('data').textContent), {files,changes,commits}=D;
+const WHY={generated:'File tự sinh nên không được nhúng vào trang này.',large:'File quá lớn nên không được nhúng vào trang này.',binary:'File nhị phân nên không xem được ở đây.'};
+let tab='files',cur='',open=new Set(),jump=0,copyText='';
+const EXT={ts:'typescript',tsx:'typescript',mts:'typescript',js:'javascript',jsx:'javascript',mjs:'javascript',cjs:'javascript',json:'json',css:'css',scss:'scss',less:'less',md:'markdown',mdx:'markdown',html:'xml',xml:'xml',svg:'xml',vue:'xml',py:'python',sh:'bash',bash:'bash',yml:'yaml',yaml:'yaml',toml:'ini',ini:'ini',conf:'ini',service:'ini',timer:'ini',example:'ini',go:'go',rs:'rust',java:'java',kt:'kotlin',swift:'swift',rb:'ruby',php:'php',c:'c',h:'c',cpp:'cpp',cs:'csharp',sql:'sql',lua:'lua',graphql:'graphql'};
+const lang=f=>{const n=f.path.split('/').pop(),m=f.text.match(/^#!.*\b(python|bash|sh|node)/);return m?{python:'python',node:'javascript'}[m[1]]||'bash':n==='Makefile'?'makefile':n.includes('.')?EXT[n.split('.').pop().toLowerCase()]:''};
+const arrow='<svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M2 1l6 5-6 5z" fill="currentColor"/></svg>';
+const day=d=>new Date(d).toLocaleDateString('vi-VN');
+
+function tree(){
+  const root={d:new Map(),f:[]};
+  for(const f of files){let n=root;const a=f.path.split('/');a.pop();for(const x of a){if(!n.d.has(x))n.d.set(x,{d:new Map(),f:[]});n=n.d.get(x)}n.f.push(f)}
+  const dirty=new Set(changes.map(c=>c.path)),fresh=new Set((commits[0]?.files??[]).map(c=>c.path));
+  const walk=(n,pre,k)=>[...n.d.keys()].sort().map(x=>{const p=pre+x+'/',o=open.has(p);
+    return `<button class="dir" data-dir="${esc(p)}" aria-expanded="${o}" style="padding-left:${16+k*16}px">${arrow}${esc(x)}</button>`+(o?walk(n.d.get(x),p,k+1):'')}).join('')
+   +n.f.map(f=>{const s=dirty.has(f.path)?'chưa commit':fresh.has(f.path)?'mới sửa':'';return `<button data-go="${f.id}" aria-current="${cur===f.id}" style="padding-left:${34+k*16}px"><span>${esc(f.path.split('/').pop())}</span>${s&&`<small class="new">${s}</small>`}</button>`}).join('');
+  return files.length?walk(root,'',0):'<p class="note">Thư mục này không có file nào xem được.</p>';
+}
+function results(q){
+  const s=q.toLowerCase(), names=files.filter(f=>f.path.toLowerCase().includes(s)), hits=[];
+  if(s.length>1)for(const f of files)if(f.text)f.text.split('\n').forEach((t,i)=>{if(t.toLowerCase().includes(s))hits.push([f,i+1,t.trim().slice(0,200)])});
+  if(!names.length&&!hits.length)return '<p class="note">Không thấy file hay dòng nào khớp.</p>';
+  return names.slice(0,100).map(f=>`<button data-go="${f.id}">${esc(f.path)}</button>`).join('')
+   +(hits.length?`<p class="note">${hits.length} dòng khớp${hits.length>100?', hiện 100 dòng đầu':''}</p>`:'')
+   +hits.slice(0,100).map(([f,n,t])=>`<button class="two" data-go="${f.id}" data-line="${n}"><small>${esc(f.path)}, dòng ${n}</small><code>${esc(t)}</code></button>`).join('');
+}
+function list(){
+  const q=$('q').value.trim();
+  for(const t of ['files','changes','commits'])$('tab-'+t).setAttribute('aria-selected',tab===t);
+  $('list').innerHTML=q?results(q):tab==='files'?tree()
+   :tab==='changes'?changes.map(c=>`<button data-go="${c.id}" aria-current="${cur===c.id}">${esc(c.path)}</button>`).join('')||'<p class="note">Mọi thay đổi đã được commit.</p>'
+   :commits.map(c=>`<button class="two" data-go="${c.id}" aria-current="${cur===c.id}">${esc(c.subject)}<small>${esc(c.hash)}, ${day(c.date)}, ${c.files.length} file</small></button>`).join('')||'<p class="note">Chưa có commit nào.</p>';
+}
+// Highlighting spans can cross lines, so close and reopen them at each line break.
+function lines(html){
+  const stack=[];
+  return html.split('\n').map(l=>{const pre=stack.join('');for(const m of l.matchAll(/<span[^>]*>|<\/span>/g))m[0][1]==='/'?stack.pop():stack.push(m[0]);return pre+l+'</span>'.repeat(stack.length)});
+}
+function showFile(f){
+  $('name').textContent=f.path;copyText=f.text??'';$('copy').hidden=f.text===null;
+  if(f.text===null){$('meta').textContent=Math.ceil(f.size/1024)+' KB';$('code').innerHTML=`<p class="note">${WHY[f.why]}</p>`;return}
+  const src=f.text.replace(/\n$/,''),g=lang(f);let h=esc(src);
+  try{if(g&&src.length<150000&&hljs.getLanguage(g))h=hljs.highlight(src,{language:g}).value}catch{}
+  const ls=lines(h);$('meta').textContent=`${ls.length} dòng, ${(f.size/1024).toFixed(1)} KB`;
+  $('code').innerHTML='<div class="rows">'+ls.map((l,i)=>`<div class="l${i+1===jump?' at':''}"><i>${i+1}</i><span class="t">${l||' '}</span></div>`).join('')+'</div>';
+}
+function showDiff(title,parts,info){
+  let add=0,del=0,out='';
+  for(const p of parts){
+    let a=0,b=0,body=false;
+    if(parts.length>1)out+=`<h3 class="fh">${esc(p.path)}</h3>`;
+    if(!p.patch.includes('\n@@')&&!p.patch.startsWith('@@'))out+=`<p class="note">${WHY[p.why]??'Không có dòng nào thay đổi để hiện (file trống, nhị phân, hoặc chỉ đổi tên hay quyền).'}</p>`;
+    for(const l of p.patch.replace(/\n$/,'').split('\n')){
+      const m=l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/);
+      if(m){body=true;a=+m[1];b=+m[2];out+=`<div class="l hunk"><i></i><span class="t">Từ dòng ${b}${esc(m[3]?':'+m[3]:'')}</span></div>`;continue}
+      if(!body||l[0]==='\\')continue;
+      const k=l[0]==='+'?'add':l[0]==='-'?'del':'';
+      if(k==='add')add++;if(k==='del')del++;
+      out+=`<div class="l ${k}"><i>${k==='del'?a:b}</i><span class="t">${esc(l)||' '}</span></div>`;
+      if(k!=='add')a++;if(k!=='del')b++;
+    }
+  }
+  $('name').textContent=title;copyText=parts.map(p=>p.patch).join('');$('copy').hidden=!copyText;
+  $('meta').textContent=`${info}, thêm ${add} dòng, bỏ ${del} dòng`;
+  $('code').innerHTML='<div class="rows">'+out+'</div>';
+}
+function route(){
+  const h=location.hash.slice(1),by=x=>x.id===h,f=files.find(by),u=changes.find(by),c=commits.find(by);
+  document.body.dataset.view=f||u||c?'file':'list';
+  if(u){tab='changes';cur=h;showDiff(u.path,[u],'Chưa commit')}
+  else if(c){tab='commits';cur=h;showDiff(c.subject,c.files,`${c.hash}, ${day(c.date)}`)}
+  else{
+    const s=f||files.find(x=>/^readme/i.test(x.path))||files[0];
+    if(f)tab='files';
+    if(s){cur=s.id;const a=s.path.split('/');for(let i=1;i<a.length;i++)open.add(a.slice(0,i).join('/')+'/');showFile(s)}
+  }
+  list();
+  const at=$('code').querySelector('.at');at?at.scrollIntoView({block:'center'}):$('code').scrollTop=0;jump=0;
+}
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.dir){const d=b.dataset.dir;open.has(d)?open.delete(d):open.add(d);list();$('list').querySelector(`[data-dir="${CSS.escape(d)}"]`)?.focus();return}
+  jump=+b.dataset.line||0;location.hash==='#'+b.dataset.go?route():location.hash=b.dataset.go};
+$('q').oninput=list;
+for(const t of ['files','changes','commits'])$('tab-'+t).onclick=()=>{tab=t;$('q').value='';list()};
+$('back').onclick=()=>{location.hash='files'};
+$('wrap').onclick=()=>$('wrap').setAttribute('aria-pressed',$('code').classList.toggle('wrap'));
+$('copy').onclick=async()=>{let t='Đã chép';try{await navigator.clipboard.writeText(copyText)}catch{t='Không chép được'}$('copy').textContent=t;setTimeout(()=>$('copy').textContent='Sao chép',1500)};
+addEventListener('hashchange',route);
+$('proj').textContent=D.name;
+$('stamp').textContent=`Chỉ xem. ${files.length} file${D.branch?', nhánh '+D.branch:''}, chụp lúc ${new Date(D.built).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'})}`;
+$('tab-changes').textContent=`Chưa commit (${changes.length})`;
+document.querySelector('.tabs').hidden=!D.git;
+route();
+}
+</script></body></html>

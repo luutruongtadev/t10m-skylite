@@ -150,6 +150,26 @@ Mỗi lúc chỉ dùng một cách: chạy `./claude-rc.sh --service` thì bỏ 
 
 Claude Code không có hướng dẫn chính thức để chạy Remote Control như một dịch vụ, nên cả hai cách đều tự dựng: chạy trong tmux và lặp lại khi thoát.
 
+## Xem file từ Claude web và mobile
+
+Skill `/view` tạo một trang chỉ xem (artifact riêng tư trên claude.ai) gồm cây thư mục, nội dung file, thay đổi chưa commit và 5 commit gần nhất. Cài một lần cho mọi dự án:
+
+```bash
+./skills.sh         # cài hoặc cập nhật
+./skills.sh --off   # gỡ
+```
+
+| Gõ trong Claude | Kết quả |
+|---|---|
+| `/view` | Danh sách dự án trong thư mục đang mở hoặc `~/work` |
+| `/view t10m-skylite` | Trang của dự án đó; gõ lại để cập nhật trên cùng link |
+| `/view ~/.config/skylite` | Trang của một thư mục bất kỳ |
+| `/view ~/.bashrc` | Trang của đúng một file, kể cả file nằm ngay trong `~/` |
+
+- Nội dung file được tải lên claude.ai. File thường chứa bí mật (`.env`, khoá SSH, thông tin đăng nhập...) bị bỏ qua, và nếu phần còn lại có chuỗi giống khoá hay token thì không tạo trang. Bộ lọc này không bắt được mọi trường hợp.
+- `~/work` không cần là git repo; chỉ từng dự án bên trong mới cần, để có tab thay đổi. Không mở được cả thư mục home. File tự sinh, file nhị phân và file trên 300 KB chỉ hiện tên.
+- Cần đăng nhập Claude Code bằng tài khoản claude.ai; API key không tạo được artifact.
+
 ## Vận hành
 
 Các lệnh `systemctl --user` dưới đây chạy qua SSH. Trong terminal trên desktop, chúng báo `Failed to get LoadState` vì desktop có bus riêng; chạy dòng này trước trong terminal đó:
