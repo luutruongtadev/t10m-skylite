@@ -1,0 +1,183 @@
+#!/usr/bin/python3 -I
+"""Serves the editor of skills/view on 127.0.0.1, reading and writing the user's files.
+
+Every request must carry a secret that only Caddy adds, after checking the desktop
+password, so other programs on the VM cannot use it. Browsers send that password by
+themselves, also when another site makes the request, so a save must besides come
+from the editor's own page.
+"""
+import base64
+import hmac
+import html
+import json
+import os
+import secrets
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, urlsplit
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "edit/scripts"))
+sys.dont_write_bytecode = True
+import view  # noqa: E402
+
+port, secret_file = int(sys.argv[1]), sys.argv[2]
+secret = Path(secret_file).read_text().strip()
+if not secret:
+    sys.exit(f"{secret_file} is empty")
+AUTH = "Basic " + base64.b64encode(f"skylite:{secret}".encode()).decode()
+MAX_BODY = 4_000_000
+saving = threading.Lock()
+# Looking at a project must not take git's lock from whoever works in it.
+os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+WHY = {
+    "not a file of this page": "không phải file của trang này",
+    "not a plain file of the project": "không phải file thường trong dự án",
+    "usually holds secrets": "file này thường chứa bí mật",
+}
+
+HOME_PAGE = """<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Skylite editor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1f1f1f);--text:light-dark(#3b3b3b,#ccc);--mute:light-dark(#616161,#9d9d9d);--line:light-dark(#e5e5e5,#333);--link:light-dark(#005fb8,#4daafc)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:32px 16px}h1{font-size:26px;font-weight:400;margin:0 0 20px}
+a{display:block;padding:12px 0;color:inherit;text-decoration:none;border-bottom:1px solid var(--line);overflow-wrap:anywhere}a b{color:var(--link);font-weight:500}a small{display:block;color:var(--mute);font-size:14px}
+form{display:flex;gap:8px;margin-top:24px}input{flex:1;min-width:0;height:44px;padding:0 10px;font:inherit;color:inherit;background:transparent;border:1px solid var(--mute);border-radius:4px}
+button{height:44px;padding:0 16px;font:inherit;border:0;border-radius:4px;background:#005fb8;color:#fff}.error{color:light-dark(#ad0707,#f0918f)}
+</style></head><body><main><h1>Mở dự án</h1>%s</main></body></html>"""
+
+
+def target_of(name):
+    """The project or folder a request names, kept inside the home folder."""
+    try:
+        target = view.find_target(name)
+    except view.Problem:
+        view.fail(f"Không mở được {name}. Kiểm tra lại tên; file thường chứa bí mật và cả thư mục home thì không mở ở đây.")
+    if not target.is_relative_to(view.HOME):
+        view.fail("Chỉ mở được thư mục và file trong thư mục home.")
+    return target
+
+
+def data_of(target, name):
+    data, _ = view.build(target)
+    return data | {"server": {"p": name}}
+
+
+def home_page(error=""):
+    work = view.HOME / "work"
+    found = [(p, view.describe(p, work)) for p in view.projects(work)]
+    found += [(p, view.describe(p, view.HOME)) for p in sorted(view.HOME.glob("[!.]*")) if (p / ".git").exists()]
+    rows = [f'<p class="error" role="alert">{html.escape(error)}</p>'] if error else []
+    for path, d in found:
+        name = "~/" + str(path.relative_to(view.HOME))
+        state = f"{d['uncommitted']} file chưa commit" if d["uncommitted"] else "đã commit hết"
+        rows.append(f'<a href="?p={quote(name)}"><b>{html.escape(d["name"])}</b>'
+                    f'<small>{html.escape(name)}, nhánh {html.escape(d["branch"])}, {state}</small></a>')
+    if not found:
+        rows.append("<p>Chưa thấy dự án git nào trong ~/work.</p>")
+    rows.append('<form><input name="p" aria-label="Thư mục hoặc file" placeholder="Thư mục hoặc file, ví dụ ~/.bashrc" '
+                'autocapitalize="off" autocomplete="off" spellcheck="false" required><button>Mở</button></form>')
+    return HOME_PAGE.replace("%s", "".join(rows))
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    timeout = 60
+
+    def log_message(self, *args):
+        pass  # Paths of opened files do not belong in the journal.
+
+    def reply(self, status, body, kind="application/json", nonce=None):
+        body = (json.dumps(body, ensure_ascii=False) if kind == "application/json" else body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
+        script = f"'nonce-{nonce}'" if nonce else "'none'"
+        self.send_header("Content-Security-Policy",
+                         f"default-src 'none'; script-src {script}; connect-src 'self'; form-action 'self'; "
+                         "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+                         "frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def handle_safely(self, work):
+        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), AUTH.encode()):
+            self.close_connection = True
+            return self.reply(403, {"error": "forbidden"})
+        try:
+            work()
+        except view.Problem as e:
+            self.reply(400, {"error": str(e)})
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True
+        except Exception as e:
+            print(f"{type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            self.close_connection = True
+            self.reply(500, {"error": "Máy chủ gặp lỗi. Xem: journalctl --user -u skylite-edit"})
+
+    def do_GET(self):
+        self.handle_safely(self.get)
+
+    def do_POST(self):
+        self.handle_safely(self.post)
+
+    def get(self):
+        url = urlsplit(self.path)
+        name = parse_qs(url.query).get("p", [""])[0].strip()
+        if url.path == "/api/data" and name:
+            return self.reply(200, data_of(target_of(name), name))
+        if url.path != "/":
+            return self.reply(404, {"error": "not found"})
+        if not name:
+            return self.reply(200, home_page(), "text/html")
+        try:
+            target = target_of(name)
+            page = view.render(data_of(target, name), target.name)
+        except view.Problem as e:
+            return self.reply(400, home_page(str(e)), "text/html")
+        nonce = secrets.token_urlsafe(16)
+        # Only the page's own two script elements: "<" in the files is escaped.
+        self.reply(200, page.replace("<script>", f'<script nonce="{nonce}">'), "text/html", nonce)
+
+    def post(self):
+        try:
+            size = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            size = -1
+        site = self.headers.get("Sec-Fetch-Site", "same-origin")
+        if self.headers.get("X-Skylite") != "1" or site != "same-origin" or not 0 <= size <= MAX_BODY:
+            self.close_connection = True
+            return self.reply(403, {"error": "Yêu cầu không hợp lệ hoặc quá lớn."})
+        try:
+            body = json.loads(self.rfile.read(size))
+            name, draft = body["p"], body["draft"]
+            ok = isinstance(name, str) and isinstance(draft["hunks"], list) and isinstance(draft["base"], str)
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if urlsplit(self.path).path != "/api/save" or not ok:
+            return self.reply(400, {"error": "Yêu cầu không hợp lệ."})
+        target = target_of(name)
+        root, only = (target.parent, target.name) if target.is_file() else (target, None)
+        with saving:
+            try:
+                result, why = view.apply_draft(root, only, draft)
+            except OSError as e:
+                view.fail(f"Không ghi được file: {e.strerror}.")
+            done = result in ("applied", "already")
+            base = view.editing(root / draft["path"]).get("base") if done else None
+        self.reply(200, {"result": result, "why": WHY.get(why, why), "base": base})
+
+
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # A browser that goes away is not worth a line in the journal.
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
+
+
+Server(("127.0.0.1", port), Handler).serve_forever()

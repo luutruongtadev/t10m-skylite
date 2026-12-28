@@ -154,6 +154,7 @@ if [ -z "$ready" ]; then
 fi
 say "Xong: https://$domain"
 ! sudo test -e "$INCLUDE_DIR/vnc.caddy" || echo "noVNC (cùng desktop): https://$domain/vnc"
+! sudo test -e "$INCLUDE_DIR/edit.caddy" || echo "Editor: https://$domain/edit"
 if [ "$public" = 1 ]; then
   echo "Mọi IP đều mở được trang đăng nhập. Chặn lại: ./expose.sh <IP của bạn>"
 else

@@ -27,6 +27,7 @@ aside{grid-area:1/2;background:var(--side);border-inline-end:1px solid var(--lin
 .top{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 8px 0 18px}.top h1{flex:1;font-size:13px;font-weight:400;margin:0;color:var(--text)}
 .top claude-comment,.top claude-share{--claude-background:transparent;--claude-color:var(--text);--claude-height:28px;--claude-radius:4px}
 #proj{display:block;margin:0;padding:4px 18px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#proj a{color:inherit;text-underline-offset:3px}
 #stamp{margin:0;padding:8px 18px;font-size:13px;color:var(--mute);border-top:1px solid var(--line);overflow-wrap:anywhere}
 #q{margin:2px 12px 8px;height:var(--tap);padding:0 8px;background:var(--input);border:1px solid var(--input-line);border-radius:4px}
 @media(pointer:coarse){#q,textarea{font-size:16px}}
@@ -95,7 +96,7 @@ textarea{display:block;width:100%;min-height:84px;padding:8px 10px;background:va
 </style></head>
 <body data-view="panel">
 <nav aria-label="Chính"><button data-tab="files" title="File"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 3h7l4 4v10H9z"/><path d="M16 3v4h4M9 7H4v14h11v-4"/></svg><span>File</span></button><button data-tab="find" title="Tìm kiếm"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="10" r="6"/><path d="M9.7 14.3 4 20"/></svg><span>Tìm</span></button><button data-tab="changes" id="tab-changes" title="Thay đổi"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="5" r="2.2"/><circle cx="7" cy="19" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 7.2v9.6M17 10.2c0 4-10 2.500-10 6.600"/></svg><span>Thay đổi</span><b id="badge" hidden></b></button><button id="ask" title="Hỏi Claude về đoạn đang chọn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4z"/></svg><span>Hỏi</span></button></nav>
-<aside><div class="top"><h1 id="panel"></h1><claude-comment></claude-comment><claude-share></claude-share></div>
+<aside><div class="top"><h1 id="panel"></h1><button class="i" id="reload" title="Đọc lại từ VM" aria-label="Đọc lại từ VM" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6M20 5v6h-6"/></svg></button><claude-comment></claude-comment><claude-share></claude-share></div>
 <input id="q" type="search" placeholder="Tên file hoặc nội dung" aria-label="Tìm tên file hoặc nội dung" autocomplete="off" autocapitalize="off" spellcheck="false" hidden>
 <strong id="proj"></strong><div id="list"></div><p id="stamp"></p></aside>
 <main><div id="tabs"></div>
@@ -112,17 +113,19 @@ textarea{display:block;width:100%;min-height:84px;padding:8px 10px;background:va
 <script>
 {
 const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const D=JSON.parse($('data').textContent), {files,changes,commits}=D, byPath=new Map(files.map(f=>[f.path,f]));
+const D=JSON.parse($('data').textContent), SERVER=D.server;
+let files,changes,commits,byPath;
+function take(d){({files,changes,commits}=d);for(const f of files)if(f.crlf)f.text=f.text.replace(/\r\n/g,'\n');byPath=new Map(files.map(f=>[f.path,f]))}
+take(D);
 const WHY={generated:'File tự sinh nên không được nhúng vào trang này.',large:'File quá lớn nên không được nhúng vào trang này.',binary:'File nhị phân nên không xem được ở đây.'};
 const LOCK={encoding:'không phải UTF-8',newlines:'lẫn nhiều kiểu xuống dòng',permission:'không có quyền ghi'};
 const day=d=>new Date(d).toLocaleDateString('vi-VN'), CMD=`/view apply ${D.name}`;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('view:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('view:'+k,JSON.stringify(v))}catch{}}};
-for(const f of files)if(f.crlf)f.text=f.text.replace(/\r\n/g,'\n');
 
 // An edit is kept as line hunks against the file it was made on, with a checksum of the result.
 // "local" is what was typed here and not saved yet; "saved" is in the artifact's store.
 let db=null,dbOn=false,local=store.get(D.key+':local',{}),saved={},asks=[],localAsks=store.get(D.key+':asks',[]);
-let tab='files',cur=null,mode='',open=new Set(),states=new Map(),jump=0,timer=0,saving=new Set(),copyText='';
+let tab='files',cur=null,mode='',open=new Set(),states=new Map(),bases=new Map(),jump=0,timer=0,saving=new Set(),copyText='';
 
 const table=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?n>>>1^0xedb88320:n>>>1;return n>>>0});
 const crc=s=>{let c=~0;for(const b of new TextEncoder().encode(s))c=table[(c^b)&255]^c>>>8;return ~c>>>0};
@@ -178,8 +181,44 @@ const copy=async(t,ok)=>{try{await navigator.clipboard.writeText(t);say(ok)}catc
 const ed=CM.create($('edit'),{onChange(){clearTimeout(timer);timer=setTimeout(()=>{flush();status();if(tab!=='find')list()},350);$('save').disabled=false},onSave:()=>save(),onMove:()=>place()});
 function place(){const[l,c]=ed.cursor();$('pos').textContent=mode==='file'&&cur?.text!=null?`Dòng ${l}, Cột ${c}`:''}
 
+// On the user's own server a save goes straight into the file, and the page follows the disk.
+async function api(path,body){
+  const res=await fetch(path,{cache:'no-store',...(body&&{method:'POST',headers:{'Content-Type':'application/json','X-Skylite':'1'},body:JSON.stringify(body)})});
+  const data=await res.json().catch(()=>null);
+  if(!res.ok||!data)throw Error(data?.error??(res.status===401?'Phiên đăng nhập đã hết. Tải lại trang để đăng nhập.':'Máy chủ không trả lời.'));
+  return data;
+}
+let refreshing=false;
+async function refresh(quiet=true){
+  if(!SERVER||refreshing)return;refreshing=true;
+  try{
+    const d=await api('api/data?p='+encodeURIComponent(SERVER.p));flush();
+    const was=cur,id=shown,at0=mode==='file'&&cur?.text!=null?ed.cursor():null;take(d);settle();
+    for(const p of states.keys())if(!byPath.has(p)||byPath.get(p).base!==bases.get(p))states.delete(p);
+    if(was&&mode==='file'){const now=byPath.get(was.path);
+      if(!now){cur=null;tabs=tabs.filter(t=>t!==id);if(!quiet||document.body.dataset.view==='file')say('File này không còn trên VM.');route()}
+      else if(now.base===was.base&&now.text===was.text)cur=now;
+      else{cur=now;const y=ed.view.scrollDOM.scrollTop;showFile(now);if(at0)ed.goTo(at0[0]);ed.view.scrollDOM.scrollTop=y}}
+    stamp(d);list();status();
+  }catch(e){if(!quiet)say(e.message,4500)}
+  refreshing=false;
+}
+async function saveFile(f){
+  const p=f.path,d=local[p];saving.add(p);status();
+  try{
+    const res=await api('api/save',{p:SERVER.p,draft:d});
+    if(res.result==='applied'||res.result==='already'){
+      f.text=patch(f.text,d.hunks)??f.text;f.base=res.base;bases.set(p,res.base);
+      // Typing went on during the save: keep that part as the next edit.
+      if(cur===f&&mode==='file'&&ed.text()!==f.text)local[p]=make(f,ed.text());else if(local[p]===d)delete local[p];
+      keep();say('Đã lưu vào file.');
+    }else{say(res.result==='conflict'?'Chưa lưu: file trên VM đã đổi.':'Chưa lưu được: '+(res.why||res.result),4500)}
+  }catch(e){say(e.message+' Bản sửa vẫn được giữ trên máy này.',4500)}
+  saving.delete(p);status();refresh();
+}
 async function save(){
-  flush();const f=cur;if(!f||mode!=='file'||!local[f.path]||saving.has(f.path))return;
+  flush();const f=cur;if(!f||mode!=='file'||!local[f.path]||saving.has(f.path)||stale(f.path))return;
+  if(SERVER)return saveFile(f);
   if(!db){say(dbOn===null?'Trang chưa nối được kho lưu. Dùng nút Sao chép bản sửa ở tab Thay đổi.':'Đang nối kho lưu, thử lại sau vài giây. Bản sửa vẫn được giữ trên máy này.',4500);return}
   const p=f.path,d=local[p],ref=db.collection('drafts').doc(saved[p]?.id??`d-${crc(p).toString(16)}-${f.id.slice(2,120)}`);
   saving.add(p);status();
@@ -268,13 +307,18 @@ function find(){
 }
 const mine=()=>[...new Set([...Object.keys(saved),...Object.keys(local)])].sort();
 const allAsks=()=>[...asks,...localAsks.map((d,i)=>({id:'local-'+i,d,here:true}))];
+const mineRow=p=>{const d=draft(p);return `<div class="item"><button class="r two" data-mine="${esc(p)}" aria-current="${at(mineId(p))}">${icon(p)}<span><span class="n">${esc(p)}</span><small>${stale(p)?'File trên VM đã đổi, cần xem lại':`${local[p]?'Chưa lưu':'Đã lưu'}, thêm ${count(d,'new')}, bỏ ${count(d,'old')} dòng`}</small></span></button><button class="x" data-drop="${esc(p)}" title="Bỏ bản sửa" aria-label="Bỏ bản sửa ${esc(p)}">${cross}</button></div>`};
+const askRow=a=>`<div class="item"><button class="r two" data-go="${byPath.get(a.d.path)?.id??''}" data-line="${+a.d.from||1}"><span><span class="n">${esc(a.d.ask)}</span><small>${esc(a.d.path)}, dòng ${esc(a.d.from)}${a.d.to>a.d.from?'–'+esc(a.d.to):''}</small></span></button><button class="x" data-unask="${esc(a.id)}" title="Bỏ yêu cầu" aria-label="Bỏ yêu cầu">${cross}</button></div>`;
 function changed(){
   const m=mine(),q=allAsks(),unsaved=Object.keys(local).length+localAsks.length,n=m.length+q.length;let out='';
-  if(n){
+  if(SERVER){
+    if(m.length)out+='<h2>Chưa lưu</h2>'+m.map(mineRow).join('');
+    if(q.length)out+='<h2>Yêu cầu cho Claude</h2><div class="send"><p>Editor này không gọi Claude. Sao chép rồi dán vào chat khi cần.</p><button class="go" data-act="copy-asks">Sao chép yêu cầu</button></div>'+q.map(askRow).join('');
+  }else if(n){
     out+=`<div class="send"><p>${unsaved?`${unsaved} mục chưa vào kho lưu. Mở file rồi bấm Lưu, hoặc sao chép để dán vào chat.`:'Nhắn câu này cho Claude trên VM để ghi vào file:'}</p>`
      +(unsaved?'<button class="go" data-act="copy-edits">Sao chép bản sửa</button>':`<code>${esc(CMD)}</code><button class="go" data-act="copy-cmd">Sao chép lệnh</button>`)+'</div>';
-    if(m.length)out+='<h2>Bạn đã sửa</h2>'+m.map(p=>{const d=draft(p);return `<div class="item"><button class="r two" data-mine="${esc(p)}" aria-current="${at(mineId(p))}">${icon(p)}<span><span class="n">${esc(p)}</span><small>${stale(p)?'File trên VM đã đổi, cần xem lại':`${local[p]?'Chưa lưu':'Đã lưu'}, thêm ${count(d,'new')}, bỏ ${count(d,'old')} dòng`}</small></span></button><button class="x" data-drop="${esc(p)}" title="Bỏ bản sửa" aria-label="Bỏ bản sửa ${esc(p)}">${cross}</button></div>`}).join('');
-    if(q.length)out+='<h2>Yêu cầu cho Claude</h2>'+q.map(a=>`<div class="item"><button class="r two" data-go="${byPath.get(a.d.path)?.id??''}" data-line="${+a.d.from||1}"><span><span class="n">${esc(a.d.ask)}</span><small>${esc(a.d.path)}, dòng ${esc(a.d.from)}${a.d.to>a.d.from?'–'+esc(a.d.to):''}</small></span></button><button class="x" data-unask="${esc(a.id)}" title="Bỏ yêu cầu" aria-label="Bỏ yêu cầu">${cross}</button></div>`).join('');
+    if(m.length)out+='<h2>Bạn đã sửa</h2>'+m.map(mineRow).join('');
+    if(q.length)out+='<h2>Yêu cầu cho Claude</h2>'+q.map(askRow).join('');
   }else out+='<p class="note">Bạn chưa sửa gì. Mở một file và gõ để sửa.</p>';
   if(D.git){
     out+='<h2>Chưa commit trên VM</h2>'+(changes.map(c=>{const g=letter(c);return `<button class="r ${g}" data-go="${c.id}" aria-current="${at(c.id)}">${icon(c.path)}<span class="n">${esc(base(c.path))}</span><small>${esc(dirOf(c.path))}</small><span class="tag" title="${LETTER[g]}">${g}</span></button>`}).join('')||'<p class="note">Mọi thay đổi đã được commit.</p>');
@@ -300,7 +344,7 @@ function strip(){
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go){if(b.dataset.go!==shown)go(b.dataset.go);return}
   const id=b.dataset.close,i=tabs.indexOf(id);tabs.splice(i,1);
   if(id!==shown)strip();else if(tabs.length)go(tabs[Math.min(i,tabs.length-1)]);else if(innerWidth<=700||location.hash.length>1)go('files');else route()};
-function leave(){flush();if(mode==='file'&&cur?.base&&!stale(cur.path))states.set(cur.path,ed.view.state)}
+function leave(){flush();if(mode==='file'&&cur?.base&&!stale(cur.path)){states.set(cur.path,ed.view.state);bases.set(cur.path,cur.base)}}
 function route(){
   leave();
   const h=location.hash.slice(1),by=x=>x.id===h,f=files.find(by),u=changes.find(by),c=commits.find(by),m=h.startsWith('mine-')&&mine().find(p=>mineId(p)===h);
@@ -321,6 +365,7 @@ $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=b.
   else if(s.drop)discard(s.drop);
   else if(s.unask)unask(s.unask);
   else if(s.act==='copy-cmd')copy(CMD,'Đã chép. Dán vào chat với Claude.');
+  else if(s.act==='copy-asks')copy(allAsks().map(({d})=>`${D.name}/${d.path}, dòng ${d.from}${d.to>d.from?'–'+d.to:''}:\n${d.quote}\n→ ${d.ask}`).join('\n\n'),'Đã chép. Dán vào chat với Claude.')
   else if(s.act==='copy-edits'){flush();copy(CMD+'\n\n'+JSON.stringify({drafts:mine().map(draft),asks:allAsks().map(a=>a.d)}),'Đã chép. Dán vào chat với Claude.')}
   else if(s.go)go(s.go,+s.line||0)};
 $('q').oninput=list;
@@ -344,7 +389,7 @@ $('ask').onclick=()=>{
 $('ask-no').onclick=()=>$('ask-box').close();
 $('ask-yes').onclick=async()=>{const t=$('ask-text').value.trim();if(!t){$('ask-text').focus();return}
   const d={...picked,ask:t,at:Date.now()};$('ask-yes').disabled=true;
-  try{if(!db)throw 0;await db.collection('asks').add(d);say('Đã lưu yêu cầu. Claude làm khi bạn nhắn "apply".')}catch{localAsks.push(d);keep();say('Yêu cầu được giữ trên máy này. Gửi bằng nút Sao chép bản sửa.',4500)}
+  try{if(!db)throw 0;await db.collection('asks').add(d);say('Đã lưu yêu cầu. Claude làm khi bạn nhắn "apply".')}catch{localAsks.push(d);keep();say(SERVER?'Đã giữ yêu cầu. Sao chép ở tab Thay đổi để dán vào chat.':'Yêu cầu được giữ trên máy này. Gửi bằng nút Sao chép bản sửa.',4500)}
   $('ask-yes').disabled=false;$('ask-text').value='';$('ask-box').close();list()};
 async function unask(id){if(id.startsWith('local-')){localAsks.splice(+id.slice(6),1);keep();list();return}
   try{await db.collection('asks').doc(id).delete();asks=asks.filter(a=>a.id!==id);list()}catch{say('Chưa bỏ được. Thử lại.')}}
@@ -366,6 +411,7 @@ $('edit').addEventListener('focusout',()=>setTimeout(()=>{if(!$('edit').contains
 
 addEventListener('hashchange',route);
 addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+const stamp=d=>{$('branch').innerHTML=d.branch?fork+esc(d.branch):esc(D.name); $('stamp').textContent=`${files.length} file, ${SERVER?'đọc':'chụp'} lúc ${new Date(d.built).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'})}`;};
 function start(old={}){
   // What was typed must survive a new version of the page even where nothing can be stored.
   for(const[p,d]of Object.entries(old.local??{}))if(!local[p]||local[p].at<d.at)local[p]=d;
@@ -373,15 +419,15 @@ function start(old={}){
   if(old.text)$('ask-text').value=old.text;
   settle();
   $('proj').textContent=D.name;
-  $('branch').innerHTML=D.branch?fork+esc(D.branch):esc(D.name);
-  $('stamp').textContent=`${files.length} file, chụp lúc ${new Date(D.built).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'})}`;
+  stamp(D);if(SERVER){$('proj').innerHTML=`<a href="./">${esc(D.name)}</a>`;$('reload').hidden=false}
   if(Object.keys(local).length)tab='changes';
   look();route();
 }
 window.claude?.hot?.snapshot?.(()=>{flush();return{local,asks:localAsks,text:$('ask-text').value}});
 const hot=window.claude?.hot;hot?.ready?hot.ready(start):start(hot?.data??{});
 
-(async()=>{
+if(SERVER){$('reload').onclick=()=>refresh(false);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});addEventListener('focus',()=>refresh())}
+else (async()=>{
   const none=()=>{dbOn=null;db=null;list()};
   try{db=await window.claude?.use?.('db')??null}catch{}
   if(!db)return none();

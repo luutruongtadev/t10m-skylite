@@ -58,9 +58,12 @@ SECRET_TEXT = [
 CAPABILITIES = {"db": {"rules": [{"path": "", "read": "owner", "write": "owner"}]}, "ui": {"claims": "all"}}
 
 
-def fail(text, code=1):
-    print(text, file=sys.stderr)
-    sys.exit(code)
+class Problem(Exception):
+    """Something to tell the user, in words."""
+
+
+def fail(text):
+    raise Problem(text)
 
 
 def git(cwd, *args, check=True):
@@ -103,15 +106,16 @@ def work_dir():
 
 def cmd_list(args):
     base = Path(args.dir).expanduser().resolve() if args.dir else work_dir()
-    rows = []
-    for d in projects(base):
-        rows.append({
-            "name": str(d.relative_to(base)),
-            "branch": git(d, "branch", "--show-current", check=False).strip() or "(detached)",
-            "uncommitted": len([x for x in git(d, "status", "--porcelain", check=False).split("\n") if x]),
-            "last_commit": git(d, "log", "-1", "--format=%s (%cs)", check=False).strip(),
-        })
-    print(json.dumps({"dir": str(base), "projects": rows}, ensure_ascii=False, indent=1))
+    print(json.dumps({"dir": str(base), "projects": [describe(d, base) for d in projects(base)]}, ensure_ascii=False, indent=1))
+
+
+def describe(d, base):
+    return {
+        "name": str(d.relative_to(base)),
+        "branch": git(d, "branch", "--show-current", check=False).strip() or "(detached)",
+        "uncommitted": len([x for x in git(d, "status", "--porcelain", check=False).split("\n") if x]),
+        "last_commit": git(d, "log", "-1", "--format=%s (%cs)", check=False).strip(),
+    }
 
 
 def sections(patch):
@@ -260,11 +264,11 @@ def load_links():
         return {}
 
 
-def cmd_build(args):
-    target = find_target(args.target)
+def build(target, exclude=()):
+    """Everything the page shows of a project, folder or file, and what was found or left out on the way."""
     single = target.is_file()
     root = target.parent if single else target
-    page = Page(root, [e.removeprefix("./") for e in args.exclude])
+    page = Page(root, [e.removeprefix("./") for e in exclude])
     is_git = not single and bool(git(root, "rev-parse", "--is-inside-work-tree", check=False).strip())
     commits, changes, branch = [], [], ""
     if is_git:
@@ -300,25 +304,34 @@ def cmd_build(args):
             text = diff(root, "show", "--format=", "-m", "--first-parent", h, "--", ".")
             commits.append({"id": "c-" + h, "hash": h, "date": date, "subject": subject,
                             "files": page.patch(f"commit {h}", text, f"c-{h}-")})
+    data = {"key": hashlib.sha256(str(target).encode()).hexdigest()[:16], "name": target.name, "branch": branch, "git": is_git, "built": datetime.now().astimezone().isoformat("T", "minutes"),
+            "files": files, "changes": changes, "commits": commits}
+    return data, page
+
+
+def render(data, title):
+    # "<" is escaped so that no file can end the script element it is stored in.
+    blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    parts = {"%TITLE%": re.sub(r"[&<>\"]", "-", title), "%DATA%": blob,
+             "%EDITOR%": (ASSETS / "editor.min.js").read_text()}
+    return re.sub("%(TITLE|EDITOR|DATA)%", lambda m: parts[m.group(0)], (ASSETS / "page.html").read_text())
+
+
+def cmd_build(args):
+    target = find_target(args.target)
+    data, page = build(target, args.exclude)
     if page.found:
         print(json.dumps({"error": "possible secrets, no page written", "found": page.found[:50]}, indent=1))
         sys.exit(3)
-
-    data = {"key": hashlib.sha256(str(target).encode()).hexdigest()[:16], "name": target.name, "branch": branch, "git": is_git, "built": datetime.now().astimezone().isoformat("T", "minutes"),
-            "files": files, "changes": changes, "commits": commits}
-    html = (ASSETS / "page.html").read_text()
-    title = target.name if single else f"{target.name} files"
-    safe = re.sub(r"[&<>\"]", "-", title)
-    # "<" is escaped so that no file can end the script element it is stored in.
-    blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-    parts = {"%TITLE%": safe, "%EDITOR%": (ASSETS / "editor.min.js").read_text(), "%DATA%": blob}
-    html = re.sub("%(TITLE|EDITOR|DATA)%", lambda m: parts[m.group(0)], html)
+    title = target.name if target.is_file() else f"{target.name} files"
+    html = render(data, title)
+    root, files, changes, commits = target, data["files"], data["changes"], data["commits"]
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
     key = hashlib.sha256(str(target).encode()).hexdigest()[:8]
     out = STATE / f"{re.sub(r'[^A-Za-z0-9._-]+', '-', target.name)}-{key}.html"
     out.touch(mode=0o600)
     out.write_text(html)
-    print(json.dumps({"page": str(out), "title": safe, "root": str(target), "url": load_links().get(str(target)),
+    print(json.dumps({"page": str(out), "title": title, "root": str(target), "url": load_links().get(str(target)),
                       "capabilities": CAPABILITIES, "files": len(files), "uncommitted": len(changes), "commits": len(commits),
                       "hidden": sorted(page.hidden)}, ensure_ascii=False, indent=1))
 
@@ -435,11 +448,20 @@ def cmd_apply(args):
     print(json.dumps(out, ensure_ascii=False, indent=1))
 
 
-parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-sub = parser.add_subparsers(required=True)
-p = sub.add_parser("list"); p.add_argument("dir", nargs="?"); p.set_defaults(run=cmd_list)
-p = sub.add_parser("build"); p.add_argument("target"); p.add_argument("--exclude", action="append", default=[]); p.set_defaults(run=cmd_build)
-p = sub.add_parser("link"); p.add_argument("root"); p.add_argument("url"); p.set_defaults(run=cmd_link)
-p = sub.add_parser("apply"); p.add_argument("root"); p.add_argument("edits"); p.set_defaults(run=cmd_apply)
-args = parser.parse_args()
-args.run(args)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(required=True)
+    p = sub.add_parser("list"); p.add_argument("dir", nargs="?"); p.set_defaults(run=cmd_list)
+    p = sub.add_parser("build"); p.add_argument("target"); p.add_argument("--exclude", action="append", default=[]); p.set_defaults(run=cmd_build)
+    p = sub.add_parser("link"); p.add_argument("root"); p.add_argument("url"); p.set_defaults(run=cmd_link)
+    p = sub.add_parser("apply"); p.add_argument("root"); p.add_argument("edits"); p.set_defaults(run=cmd_apply)
+    args = parser.parse_args()
+    try:
+        args.run(args)
+    except Problem as e:
+        print(e, file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -174,6 +174,20 @@ Skill `/view` tạo một trang riêng tư trên claude.ai (artifact), dùng t�
 - `~/work` không cần là git repo; chỉ từng dự án bên trong mới cần, để thấy thay đổi và commit. Không mở được cả thư mục home. File tự sinh, file nhị phân và file trên 300 KB chỉ hiện tên.
 - Cần đăng nhập Claude Code bằng tài khoản claude.ai; API key không tạo được artifact.
 
+## Sửa file ngay trong trình duyệt, không cần Claude
+
+Editor nhẹ tại `https://...sslip.io/edit`, cùng giao diện với trang của `/view` nhưng chạy trên VM: bấm **Lưu** là ghi thẳng vào file, không tốn token. Cần bật link HTTPS bằng `./expose.sh` trước.
+
+```bash
+./edit.sh         # bật, hoặc cập nhật sau git pull
+./edit.sh --off   # tắt
+```
+
+- Đăng nhập bằng user và mật khẩu desktop, theo cùng danh sách IP của `expose.sh`. Trang đầu liệt kê các dự án trong `~/work` và `~/`; ô bên dưới mở thư mục hay file bất kỳ trong `~/`, ví dụ `~/.bashrc`.
+- Quay lại tab là trang đọc lại file trên VM. Nếu file đã đổi trong lúc bạn sửa (chẳng hạn Claude vừa sửa), trang không ghi đè mà báo và cho ghép hai bản.
+- File thường chứa bí mật không hiện và không ghi được. Chưa tạo, xoá, đổi tên file hay commit được từ trang.
+- Editor nghe trên `127.0.0.1:6081` và chỉ nhận yêu cầu mang khoá bí mật do Caddy thêm vào (khoá nằm ở `~/.config/skylite/edit-secret`). Đổi `SELKIES_PORT` thì chạy lại `./edit.sh`.
+
 ## Vận hành
 
 Các lệnh `systemctl --user` dưới đây chạy qua SSH. Trong terminal trên desktop, chúng báo `Failed to get LoadState` vì desktop có bus riêng; chạy dòng này trước trong terminal đó:
@@ -229,6 +243,7 @@ Chạy trên máy: vào `portal/`, chép `.env.example` thành `.env.local`, đi
 
 ```bash
 ./vnc.sh --off
+./edit.sh --off
 systemctl --user disable --now skylite
 rm -r ~/.config/systemd/user/skylite.service ~/.config/skylite ~/.config/selkies ~/.local/share/skylite
 sudo tailscale serve reset   # xóa mọi cấu hình serve trên máy
