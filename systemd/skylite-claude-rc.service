@@ -1,0 +1,16 @@
+[Unit]
+Description=Skylite: Claude Code with Remote Control, without a desktop
+StartLimitIntervalSec=0
+
+[Service]
+# tmux gives Claude the terminal it needs for the login and the first questions. Its
+# own server (-L) keeps your other tmux sessions out of this service, and so alive
+# when it stops. The login shell reads ~/.profile, for the PATH Claude's commands use.
+Type=forking
+ExecStart=/usr/bin/tmux -u -L skylite-claude new-session -d -s claude "exec bash -l %h/.local/bin/skylite-claude-rc"
+ExecStop=/usr/bin/tmux -L skylite-claude kill-server
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -127,7 +127,28 @@ Mỗi khi desktop khởi động (tức là ngay khi bật VM), một cửa sổ
 
 Cần cài Claude Code trước (`./apps.sh claude`) và có gói Pro, Max, Team hoặc Enterprise; API key không dùng được. Lần đầu, trong cửa sổ "Claude Remote Control" trên desktop: đăng nhập theo hướng dẫn, rồi trả lời `y` cho **Enable Remote Control?** và **Trust …?**. Qua SSH thì xem bằng `tmux attach -t claude`; thoát ra mà không dừng bằng Ctrl+B rồi D.
 
-Claude Code không có hướng dẫn chính thức để chạy Remote Control như một dịch vụ, nên đây là cách tự dựng: chạy trong tmux và lặp lại khi thoát.
+### Không cần desktop
+
+Trên VM không cài desktop, thêm `--service`: systemd chạy Claude ngay khi bật máy, không cần ai đăng nhập. Chỉ cần Ubuntu/Debian có systemd và một user thường có quyền `sudo`:
+
+```bash
+git clone https://github.com/luutruongtadev/t10m-skylite.git ~/t10m-skylite
+cd ~/t10m-skylite
+./apps.sh claude
+./claude-rc.sh --service                    # nhận cả --dir và --name
+tmux -L skylite-claude attach               # lần đầu: đăng nhập, rồi trả lời y
+```
+
+| Việc | Lệnh |
+|---|---|
+| Mở cửa sổ của Claude (thoát: Ctrl+B rồi D) | `tmux -L skylite-claude attach` |
+| Trạng thái | `systemctl --user status skylite-claude-rc` |
+| Khởi động lại (**ngắt việc Claude đang làm**) | `systemctl --user restart skylite-claude-rc` |
+| Tắt | `./claude-rc.sh --off` |
+
+Mỗi lúc chỉ dùng một cách: chạy `./claude-rc.sh --service` thì bỏ cửa sổ trên desktop, chạy `./claude-rc.sh` không có `--service` thì bỏ dịch vụ. Chuyển qua lại sẽ ngắt việc Claude đang làm.
+
+Claude Code không có hướng dẫn chính thức để chạy Remote Control như một dịch vụ, nên cả hai cách đều tự dựng: chạy trong tmux và lặp lại khi thoát.
 
 ## Vận hành
 

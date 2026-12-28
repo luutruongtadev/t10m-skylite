@@ -1,32 +1,55 @@
 #!/usr/bin/env bash
-# Starts Claude Code with Remote Control whenever the desktop starts, in a terminal
-# window on the desktop, so it can be used from claude.ai/code or the Claude app.
-#   ./claude-rc.sh [--dir DIR] [--name NAME]   set up, and start it now
-#   ./claude-rc.sh --off                       stop it and remove the setup
-# Claude Code documents no way to run this as a service, so it runs in tmux and is
-# started again whenever it exits.
+# Keeps Claude Code running with Remote Control, so it can be used from claude.ai/code
+# or the Claude app. Starts with the desktop, in a window there, or with --service at
+# boot through systemd, with no desktop needed.
+#   ./claude-rc.sh [--service] [--dir DIR] [--name NAME]   set up, and start it now
+#   ./claude-rc.sh --off                                   stop it and remove the setup
+# It runs in tmux, for the login and first questions, and is started again whenever it
+# exits. Only one of the two ways is set up at a time.
 set -euo pipefail
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
 
-[ "$(id -u)" -ne 0 ] || die "Chạy bằng user đã cài desktop, không dùng root hay sudo."
+[ "$(id -u)" -ne 0 ] || die "Chạy bằng user thường, không dùng root hay sudo."
 
 runner="$HOME/.local/bin/skylite-claude-rc"
 window="$HOME/.local/bin/skylite-claude-rc-window"
 autostart="$HOME/.config/autostart/skylite-claude-rc.desktop"
 session=claude
+unit=skylite-claude-rc.service
+unit_file="$HOME/.config/systemd/user/$unit"
+unit_src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/systemd/$unit"
+
+# A terminal on the desktop has the session's own bus, which has no systemd on it.
+userctl() {
+  local run
+  run="/run/user/$(id -u)"
+  XDG_RUNTIME_DIR="$run" DBUS_SESSION_BUS_ADDRESS="unix:path=$run/bus" systemctl --user "$@"
+}
+remove_desktop() {
+  rm -f "$autostart" "$window"
+  tmux kill-session -t "=$session" 2>/dev/null || true
+}
+remove_service() {
+  [ -e "$unit_file" ] || return 0
+  userctl disable --now --quiet "$unit" || die "Không tắt được dịch vụ $unit."
+  rm -f "$unit_file"
+  userctl daemon-reload
+}
 
 if [ "${1:-}" = --off ]; then
-  rm -f "$autostart" "$runner" "$window"
-  tmux kill-session -t "$session" 2>/dev/null || true
-  echo "Đã tắt. Desktop khởi động lần sau sẽ không mở Claude nữa."
+  remove_service
+  remove_desktop
+  rm -f "$runner"
+  echo "Đã tắt. Claude sẽ không tự chạy nữa."
   exit 0
 fi
 
-dir="$HOME/work" name="$(hostname)"
+dir="$HOME/work" name="$(hostname)" service=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --service) service=1; shift ;;
     --dir) [ $# -ge 2 ] || die "--dir cần một thư mục."; dir="$2"; shift 2 ;;
     --name) [ $# -ge 2 ] || die "--name cần một tên."; name="$2"; shift 2 ;;
     *) die "Không hiểu tùy chọn: $1" ;;
@@ -44,8 +67,12 @@ if ! command -v tmux >/dev/null; then
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tmux >/dev/null
 fi
 
+if [ "$service" = 1 ]; then
+  [ -d /run/systemd/system ] || die "Máy này không chạy systemd."
+fi
+
 say "Thư mục làm việc: $dir"
-mkdir -p "$dir" "$(dirname "$runner")" "$(dirname "$autostart")"
+mkdir -p "$dir" "$(dirname "$runner")"
 
 # The runner keeps Remote Control up. When it ends quickly, the usual reason is a
 # missing login, so it offers one; the first run also asks to enable and trust.
@@ -67,6 +94,34 @@ while true; do
 done
 EOF
 chmod +x "$runner"
+
+if [ "$service" = 1 ]; then
+  remove_desktop
+  attach="tmux -L skylite-claude attach"
+  # Lingering starts the user's services at boot, without anyone logging in.
+  sudo loginctl enable-linger "$(id -un)"
+  for _ in $(seq 20); do [ -S "/run/user/$(id -u)/systemd/private" ] && break; sleep 0.5; done
+  mkdir -p "$(dirname "$unit_file")"
+  install -m 644 "$unit_src" "$unit_file"
+  userctl daemon-reload
+  userctl enable --quiet "$unit"
+  if userctl --quiet is-active "$unit"; then
+    echo "Đang chạy rồi nên không khởi động lại. Để dùng cấu hình mới (sẽ ngắt việc Claude đang làm):"
+    echo "    systemctl --user restart skylite-claude-rc"
+  else
+    userctl start "$unit" || die "Dịch vụ không chạy. Xem: systemctl --user status skylite-claude-rc"
+    echo "Dịch vụ đã chạy, và sẽ tự chạy mỗi khi bật máy."
+  fi
+  echo
+  echo "Lần đầu, mở cửa sổ của Claude:  $attach"
+  echo "Đăng nhập nếu được hỏi, rồi trả lời y cho \"Enable Remote Control?\" và \"Trust $dir?\"."
+  echo "Thoát ra mà không dừng: Ctrl+B rồi D. Sau đó mở claude.ai/code hoặc tab Code trong app Claude, chọn \"$name\"."
+  echo "Tắt: ./claude-rc.sh --off"
+  exit 0
+fi
+
+remove_service
+mkdir -p "$(dirname "$autostart")"
 
 # Opens the window in the desktop's own terminal, XFCE or KDE Plasma.
 cat > "$window" <<EOF
